@@ -1,0 +1,281 @@
+---
+title: "Produce prices: is USDA ad data good enough?"
+subtitle: "v0 prototype experiment — see tickets/0001"
+date: today
+format:
+  html:
+    toc: true
+    code-fold: true
+    embed-resources: true
+    df-print: kable
+execute:
+  warning: false
+jupyter: python3
+---
+
+Questions this notebook answers, using vocabulary from `GLOSSARY.md`:
+
+1. **Coverage.** Does USDA retail ad data have a price for each **Produce Item** most weeks, including out of season? How much worse is the Northwest **Region** than National?
+2. **Shape.** Does the Northwest follow the National seasonal pattern?
+3. **Bias.** How far do advertised prices sit from in-store prices (BLS)?
+4. **Output.** What would this week's ranking by **Relative Price** look like?
+
+```{python}
+#| label: setup
+import ibis
+import ibis.selectors as s
+from ibis import _
+import pandas as pd
+import matplotlib.pyplot as plt
+
+ibis.options.interactive = False
+NW_COLOR, NAT_COLOR = "#257de0", "#f47230"   # validated default categorical slots 1–2
+plt.rcParams.update({
+    "figure.figsize": (8, 3), "axes.spines.top": False, "axes.spines.right": False,
+    "axes.grid": True, "grid.color": "#e6e6e6", "grid.linewidth": 0.6, "lines.linewidth": 2,
+    "axes.edgecolor": "#9c9c9c", "font.size": 9,
+})
+
+def gapped(d: pd.Series, max_gap_days: int = 10) -> pd.Series:
+    """Insert NaN between points more than max_gap_days apart so lines break at missing weeks."""
+    d = d.sort_index()
+    gaps = d.index.to_series().diff() > pd.Timedelta(days=max_gap_days)
+    filler = pd.Series(float("nan"), index=d.index[gaps] - pd.Timedelta(days=1))
+    return pd.concat([d, filler]).sort_index()
+
+con = ibis.duckdb.connect()
+obs = con.read_parquet("data/usda_observations.parquet", table_name="usda")
+bls = con.read_parquet("data/bls_observations.parquet", table_name="bls")
+
+# items.csv maps each Produce Item to its USDA series. Regional tables truncate some commodity
+# names ("Peppers (Bell"), so nw_commodity / nw_variety override the National names there.
+item_csv = pd.read_csv("items.csv", keep_default_na=False)
+nat_map = item_csv.assign(region="National")
+nw_map = item_csv.assign(
+    region="Northwest",
+    commodity=item_csv.nw_commodity.where(item_csv.nw_commodity != "", item_csv.commodity),
+    variety=item_csv.nw_variety.where(item_csv.nw_commodity != "", item_csv.variety),
+)
+mapping = ibis.memtable(pd.concat([nat_map, nw_map])[["item", "region", "commodity", "variety", "unit"]])
+
+series = (
+    obs.join(mapping, ["region", "commodity", "variety", "unit"])
+    .select("item", "region", "report_date", "wtd_avg", "ads", "unit")
+)
+weekly = series.to_pandas()
+weekly["report_date"] = pd.to_datetime(weekly["report_date"])
+
+report_weeks = obs.group_by("region").agg(
+    weeks=_.report_date.nunique(), first=_.report_date.min(), last=_.report_date.max()
+).filter(_.region.isin(["National", "Northwest"])).to_pandas()
+report_weeks
+```
+
+The Northwest regional table is parsed only for reports in the current layout (mid-2023 onward, plus a scattering of earlier weeks). Older reports wrap each regional row over three lines. National rows go back to December 2018.
+
+## 1. Coverage
+
+Coverage is the share of report weeks in which the item has a price. "NW weeks" restricts National to the same weeks that have a parsed Northwest table, so those two columns compare directly.
+
+```{python}
+#| label: coverage
+nweeks = report_weeks.set_index("region")["weeks"]
+nw_weeks = set(obs.filter(_.region == "Northwest").report_date.to_pandas().unique())
+nw_start = pd.Timestamp("2023-06-01")   # first week of the current layout (for plots)
+
+cov = (weekly.groupby(["item", "region"]).report_date.nunique().unstack("region")
+       .reindex(item_csv.item).fillna(0))
+cov_pct = (cov / nweeks).mul(100).round(0)
+# National coverage over exactly the weeks with a parsed Northwest table, so the two compare.
+nat_same = (weekly[(weekly.region == "National") & weekly.report_date.isin(nw_weeks)]
+            .groupby("item").report_date.nunique() / len(nw_weeks) * 100).round(0)
+cov_table = pd.DataFrame({
+    "National, all weeks %": cov_pct["National"],
+    "National, NW weeks %": nat_same,
+    "Northwest %": cov_pct["Northwest"],
+}).fillna(0).astype(int).sort_values("Northwest %")
+cov_table
+```
+
+### When is Northwest missing?
+
+This table shows the share of weeks with a Northwest price, by calendar month. If gaps cluster in particular months, that is the out-of-season effect.
+
+```{python}
+#| label: nw-month
+nw = weekly[weekly.region == "Northwest"].copy()
+all_nw_weeks = pd.Series(obs.filter(_.region == "Northwest").report_date.to_pandas().unique())
+weeks_per_month = pd.to_datetime(all_nw_weeks).dt.month.value_counts().sort_index()
+nw["month"] = nw.report_date.dt.month
+by_month = (nw.groupby(["item", "month"]).report_date.nunique().unstack("month")
+            .reindex(columns=range(1, 13)).fillna(0) / weeks_per_month * 100).round(0)
+by_month.columns = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]
+by_month = by_month.reindex(cov_table.index).fillna(0).astype(int)
+by_month.style.background_gradient(cmap="Blues", vmin=0, vmax=100).format("{:d}")
+```
+
+## 2. Does Northwest follow the National seasonal shape?
+
+For weeks where both regions report the item, the table gives:
+
+- **NW / National**: the median ratio of Northwest price to National price, i.e. the level difference.
+- **shape r**: the correlation between their month-of-year median profiles.
+- **weeks**: the number of overlapping weeks.
+
+```{python}
+#| label: shape
+wide = weekly.pivot_table(index=["item", "report_date"], columns="region", values="wtd_avg").dropna()
+wide["month"] = wide.index.get_level_values("report_date").month
+rows = []
+for item, g in wide.groupby(level="item"):
+    prof = g.groupby("month")[["National", "Northwest"]].median()
+    rows.append(dict(item=item, weeks=len(g),
+                     nw_over_nat=round((g.Northwest / g.National).median(), 2),
+                     shape_r=round(prof.National.corr(prof.Northwest), 2) if len(prof) >= 6 else None))
+shape = pd.DataFrame(rows).set_index("item").sort_values("weeks", ascending=False)
+shape.rename(columns={"nw_over_nat": "NW / National", "shape_r": "shape r"})
+```
+
+```{python}
+#| label: fig-pairs
+#| fig-cap: "Weekly advertised price for a few items: Northwest (blue) vs National (orange), since mid-2023. Gaps are weeks with no Northwest ads."
+pick = ["Cauliflower", "Green Cabbage", "Strawberries (1 lb)", "Asparagus", "Broccoli Crowns", "Sweet Corn"]
+fig, axes = plt.subplots(2, 3, figsize=(10, 5), sharex=True)
+for ax, item in zip(axes.flat, pick):
+    for region, color in (("National", NAT_COLOR), ("Northwest", NW_COLOR)):
+        d = weekly[(weekly.item == item) & (weekly.region == region) & (weekly.report_date >= nw_start)]
+        d = gapped(d.set_index("report_date").wtd_avg)
+        ax.plot(d.index, d.values, color=color, label=region,
+                marker="o" if region == "Northwest" else None, markersize=2.5, linewidth=1.5 if region == "Northwest" else 2)
+    unit = weekly.loc[weekly.item == item, "unit"].iloc[0]
+    ax.set_title(f"{item} ($ {unit})", fontsize=9, loc="left")
+    ax.tick_params(axis="x", labelrotation=45)
+axes.flat[0].legend(frameon=False, fontsize=8)
+fig.tight_layout()
+```
+
+## 3. Advertised vs in-store prices (BLS)
+
+BLS average prices come from in-store collection each month, whether or not the item is on sale. Where an item matches by unit, I compare the monthly mean of the National USDA advertised price with the BLS US average.
+
+```{python}
+#| label: bls
+pairs = {  # BLS item -> Produce Item (both per lb)
+    "Bananas": "Bananas", "Oranges, Navel": "Navel Oranges",
+    "Potatoes, white": "Russet Potatoes", "Tomatoes, field grown": "Tomatoes",
+}
+usda_m = (weekly[weekly.region == "National"].assign(date=lambda d: d.report_date.dt.to_period("M").dt.to_timestamp())
+          .groupby(["item", "date"]).wtd_avg.mean())
+bls_us = bls.filter(_.area == "US").to_pandas().set_index(["item", "date"]).price
+rows, joined = [], {}
+for b, u in pairs.items():
+    j = pd.concat([usda_m.loc[u].rename("usda"), bls_us.loc[b].rename("bls")], axis=1).dropna()
+    joined[u] = j
+    r = j.usda / j.bls
+    prof = j.groupby(j.index.month).median()
+    rows.append(dict(item=u, months=len(j), **{"ad / in-store (median)": round(r.median(), 2),
+                     "ratio p10–p90": f"{r.quantile(.1):.2f}–{r.quantile(.9):.2f}",
+                     "seasonal swing, ads": round(prof.usda.max() / prof.usda.min(), 2),
+                     "seasonal swing, in-store": round(prof.bls.max() / prof.bls.min(), 2)}))
+pd.DataFrame(rows).set_index("item")
+```
+
+The **seasonal swing** is the most expensive month-of-year median divided by the cheapest. If ads flatten seasonality, the swing for ads will be smaller than the swing for in-store prices.
+
+```{python}
+#| label: fig-bls
+#| fig-cap: "Monthly price per lb: USDA National advertised (orange) vs BLS US in-store (gray)."
+fig, axes = plt.subplots(1, len(joined), figsize=(11, 2.8), sharey=False)
+for ax, (u, j) in zip(axes, joined.items()):
+    ax.plot(j.index, j.bls, color="#6b6b6b", label="BLS in-store")
+    ax.plot(j.index, j.usda, color=NAT_COLOR, label="USDA ads")
+    ax.set_title(u, fontsize=9, loc="left"); ax.tick_params(axis="x", labelrotation=45)
+axes[0].legend(frameon=False, fontsize=8)
+fig.tight_layout()
+```
+
+## 4. This week's ranking by Relative Price
+
+Definitions for this prototype:
+
+- **Current Price**: the latest report's Northwest price, falling back to National when Northwest has none.
+- **Typical Price**: the median of that same region's history.
+- **Price Range**: the 5th–95th percentile of that history.
+- **Seasonal Norm** (notebook only): the median of that region's prices within ±3 weeks of this week of the year.
+
+```{python}
+#| label: ranking
+latest = weekly.report_date.max()
+woy = lambda d: d.dt.isocalendar().week.astype(int)
+out = []
+for item, g in weekly.groupby("item"):
+    cur = g[g.report_date == latest]
+    region = "Northwest" if (cur.region == "Northwest").any() else ("National" if len(cur) else None)
+    if region is None:
+        out.append(dict(item=item, source="(no ad this week)")); continue
+    h = g[g.region == region]
+    price = cur.loc[cur.region == region, "wtd_avg"].iloc[0]
+    wk = int(latest.isocalendar().week)
+    d = (woy(h.report_date) - wk) % 52
+    season = h[(d <= 3) | (d >= 49)].wtd_avg
+    out.append(dict(item=item, source=region, unit=h.unit.iloc[0], current=price,
+                    typical=h.wtd_avg.median(), p5=h.wtd_avg.quantile(.05), p95=h.wtd_avg.quantile(.95),
+                    seasonal_norm=season.median(), weeks=len(h)))
+rank = pd.DataFrame(out).set_index("item")
+rank["relative"] = rank.current / rank.typical
+rank["vs season"] = rank.current / rank.seasonal_norm
+rank["position in range %"] = ((rank.current - rank.p5) / (rank.p95 - rank.p5) * 100).clip(0, 100)
+print("Latest report:", latest.date())
+(rank.sort_values("relative", ascending=False)
+     .round({"current": 2, "typical": 2, "p5": 2, "p95": 2, "seasonal_norm": 2, "relative": 2, "vs season": 2, "position in range %": 0}))
+```
+
+## 5. Case study: cauliflower and cabbage
+
+```{python}
+#| label: fig-case
+#| fig-cap: "National advertised price since 2019, with the Northwest since mid-2023. The dashed line is the National Typical Price (median)."
+fig, axes = plt.subplots(2, 1, figsize=(10, 5), sharex=True)
+for ax, item in zip(axes, ["Cauliflower", "Green Cabbage"]):
+    for region, color in (("National", NAT_COLOR), ("Northwest", NW_COLOR)):
+        d = weekly[(weekly.item == item) & (weekly.region == region) & ((region == "National") | (weekly.report_date >= nw_start))]
+        d = gapped(d.set_index("report_date").wtd_avg)
+        ax.plot(d.index, d.values, color=color, label=region, linewidth=1.5 if region == "Northwest" else 2,
+                marker="o" if region == "Northwest" else None, markersize=2)
+    nat = weekly[(weekly.item == item) & (weekly.region == "National")].wtd_avg
+    ax.axhline(nat.median(), color="#6b6b6b", linestyle="--", linewidth=1)
+    ax.set_title(f"{item} ($ {weekly.loc[weekly.item == item, 'unit'].iloc[0]})", fontsize=9, loc="left")
+axes[0].legend(frameon=False, fontsize=8)
+fig.tight_layout()
+```
+
+```{python}
+#| label: fig-profile
+#| fig-cap: "Seasonal Profile (National, week-of-year median across 2019–2026) with the 25th–75th percentile band. The dot is this week's National price."
+fig, axes = plt.subplots(1, 2, figsize=(10, 2.8))
+for ax, item in zip(axes, ["Cauliflower", "Green Cabbage"]):
+    d = weekly[(weekly.item == item) & (weekly.region == "National")].copy()
+    d["woy"] = woy(d.report_date).clip(upper=52)   # fold the rare ISO week 53 into 52
+    q = d.groupby("woy").wtd_avg.quantile([.25, .5, .75]).unstack()
+    q = q.rolling(3, center=True, min_periods=1).mean()
+    ax.fill_between(q.index, q[.25], q[.75], color=NAT_COLOR, alpha=0.15, linewidth=0)
+    ax.plot(q.index, q[.5], color=NAT_COLOR)
+    cur = d[d.report_date == d.report_date.max()]
+    ax.plot(cur.woy, cur.wtd_avg, "o", color="#191919", markersize=6)
+    ax.set_title(item, fontsize=9, loc="left"); ax.set_xlabel("week of year")
+fig.tight_layout()
+```
+
+## 6. Ad counts as an "in season" signal
+
+This shows the median number of stores advertising each item by month (National), scaled so each item's busiest month is 100. The months retailers push an item are roughly the months it is in season.
+
+```{python}
+#| label: ads-season
+nat = weekly[weekly.region == "National"].copy()
+nat["month"] = nat.report_date.dt.month
+ad_prof = nat.groupby(["item", "month"]).ads.median().unstack("month")
+ad_prof = (ad_prof.div(ad_prof.max(axis=1), axis=0) * 100).fillna(0).round(0).astype(int)
+ad_prof.columns = by_month.columns
+ad_prof.style.background_gradient(cmap="Blues", vmin=0, vmax=100).format("{:d}")
+```

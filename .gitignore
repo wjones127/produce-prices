@@ -1,0 +1,24 @@
+# Secrets
+.env
+
+# Kroger snapshot data: never committed (Kroger API terms §5(e))
+local/
+
+# Raw API responses
+data/raw/
+
+# Python / Quarto
+.venv/
+__pycache__/
+*_files/
+.quarto/
+
+/.quarto/
+**/*.quarto_ipynb
+
+# Parsed data: rebuild with src/parse_usda_pdf.py and src/load_bls.py
+data/*.parquet
+data/usda_rejects.txt
+
+# Rendered notebook
+analysis.html
