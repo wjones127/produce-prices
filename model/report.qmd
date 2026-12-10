@@ -1,0 +1,492 @@
+---
+title: "Seasonal decomposition of produce prices: prototype"
+subtitle: "Stan model from tickets/0002, with validation and a CI cost estimate"
+date: today
+format:
+  html:
+    toc: true
+    code-fold: true
+    embed-resources: true
+    df-print: kable
+execute:
+  warning: false
+jupyter: python3
+---
+
+```{python}
+#| label: setup
+import json, sys
+from pathlib import Path
+sys.path.insert(0, str(Path.cwd()))
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+from IPython.display import Markdown
+
+import common as C
+from plots import gapped, band, line, pct_axis, BLUE, ORANGE, GRAY
+
+OUT = C.OUT
+SUM = OUT / "summary"
+panel = C.load_panel()
+dates = C.report_dates()
+items = list(panel["item"].cat.categories)
+units = C.item_units(panel)
+diag = json.loads((OUT / "diag_full.json").read_text())
+comp = np.load(SUM / "components.npz", allow_pickle=True)
+QS = list(comp["qs"])
+qi = {q: QS.index(q) for q in QS}
+grid_dates = pd.to_datetime(comp["dates"])
+season = pd.read_csv(SUM / "seasonality.csv", index_col="item")
+dash = pd.read_csv(SUM / "dashboard.csv", index_col="item")
+params = pd.read_csv(SUM / "params.csv", index_col="item")
+scal = json.loads((SUM / "scalars.json").read_text())
+anom = pd.read_parquet(SUM / "anomalies.parquet")
+check = pd.read_csv(OUT / "season_check.csv", index_col="item")
+cpi = json.loads((SUM / "cpi_gate.json").read_text())
+cpi_m = pd.read_csv(SUM / "cpi_monthly.csv", index_col=0)
+FOCUS = ["Cauliflower", "Green Cabbage", "Strawberries (1 lb)", "Asparagus",
+         "Sweet Potatoes", "Iceberg Lettuce", "Bananas", "Cherries"]
+def fmt(x, nd=2):
+    return f"{x:.{nd}f}"
+```
+
+## Summary
+
+- **The decomposition works on the real data.** The full fit (4 × 1000 + 1000 draws) has no divergences. The shared trend $g(t)$ and the latest-week predictions are converged (R-hat ≤ 1.004, ESS ≥ 800). One combination of the shared trend's basis coefficients still mixes slowly (max R-hat 1.02 over 2091 parameters).
+- **The CPI gate passes.** $g(t)$ tracks the CPI fresh fruits & vegetables index: level correlation 0.99, 12-month-change correlation 0.84, and +25% against +23% since Dec 2018.
+- **Forecasts.** Over 8 rolling origins and 45 items, the model clearly beats seasonal-naive. Its CRPS is lower by 0.02–0.04 log units at every horizon, about 5–7 standard errors. It is **not distinguishable from the no-pooling baseline** (differences within ±1.5 SE). Its 80% intervals cover only about 74%, so they are too narrow (U-shaped PIT). The rolling refits used shorter chains and are less well converged (R-hat up to 1.6 in coefficient space).
+- **Seasonality.** 30 of 45 items pass the pre-set "has a season" rule (posterior 5% quantile of half-range ≥ 2%). 16 have a large season (median half-range ≥ 8%), which is consistent with the earlier "12–16" estimate if that meant a season big enough to matter. The model-free check finds 23 at FDR 5%; 21 items are flagged by both.
+- **Cauliflower** has at most a small season (half-range 2.8%, 90% interval 1.3–4.2%) and is classed as no season. **Green cabbage** has a real one (7.5%, 5.8–9.1%): cheapest in early April, after the March St. Patrick's Day promotions, and dearest in mid-July.
+- **Not validated: SBC of the final program.** An earlier version of the program passed SBC, but the final, faster parameterisation fails to sample simulated data. See Validation §1.
+
+## The model
+
+On the log scale, for Produce Item $i$ at report date $t$:
+
+$$
+y_{it} \sim \text{Student-}t\big(\nu_i,\; a_i + g(t) + d_i(t) + s_i(t),\; \sigma_{it}\big),\qquad
+\log\sigma_{it} = \log\sigma_i + \beta\,(\log \text{ads}_{it} - \overline{\log\text{ads}}_i)
+$$
+
+- $g$: shared trend (produce inflation), an HSGP with a squared-exponential kernel, lengthscale $\ge 2$ years, $g(t_0)=0$ at the first report (December 2018).
+- $d_i$: item drift, an HSGP with a shared lengthscale ($\ge 2$ years) and a partially pooled amplitude. Its basis coefficients sum to zero across items, so $\sum_i d_i(t) = 0$ and $g$ is the item-average trend.
+- $s_i$: centred Fourier terms, $K=4$ harmonics with prior scale $1/k$. A regularized horseshoe on each item's seasonal scale lets items with no repeatable season shrink towards zero.
+- $\nu_i$ and $\sigma_i$ are partially pooled on the log scale. $\beta$ has a $N(0, 0.1)$ prior (shrunk towards 0).
+- The **anomaly** is what is left: $y_{it}$ minus the location.
+
+Sampling: CmdStan 2.40, 4 chains × (1000 warmup + 1000 draws), `adapt_delta` 0.95.
+
+```{python}
+#| label: settings
+s = dict(observations=diag["N"], items=diag["I"], report_dates=diag["T"],
+         **{"HSGP basis functions m": diag["M"], "boundary factor c": round(diag["c"], 2),
+            "L (years)": round(diag["L"], 1), "Fourier harmonics K": diag["K"]})
+pd.Series(s, name="value").to_frame()
+```
+
+### HSGP boundary factor and basis count
+
+Riutort-Mayol et al. (2023) recommend $c \ge 3.2\,\ell/S$ and $m \ge 1.75\,c/(\ell/S)$ for a squared-exponential kernel, where $S$ is the half-range of the inputs (4 years here). For the 2-year floor this gives $c \ge 1.6$ and $m \ge 5.6$. We use $c = 2.0$ and $m = 7$. That supports lengthscales up to $cS/3.2 = 2.5$ years. The table checks the approximation directly: it is the largest absolute error of the approximate kernel against the exact SE kernel (unit variance) over the report dates.
+
+```{python}
+#| label: hsgp-check
+d0 = C.make_design(panel, dates)
+x = d0.years(dates)
+phi, sl = C.hsgp_basis(x, d0.L, d0.m)
+rows = []
+for ell in [2.0, 2.25, 2.5, 3.0, 4.0]:
+    k_h = (phi * C.spd_se(1.0, ell, sl) ** 2) @ phi.T
+    k_e = np.exp(-0.5 * (x[:, None] - x[None, :]) ** 2 / ell**2)
+    rows.append(dict(lengthscale_years=ell, max_abs_kernel_error=round(float(np.abs(k_h - k_e).max()), 4)))
+ell_g, ell_d = scal["ell_g"], scal["ell_d"]
+display(pd.DataFrame(rows))
+Markdown(f"Posterior lengthscales (5%, 50%, 95%): shared trend ℓ_g = {ell_g[0]:.2f}, {ell_g[1]:.2f}, {ell_g[2]:.2f} years; "
+         f"item drift ℓ_d = {ell_d[0]:.2f}, {ell_d[1]:.2f}, {ell_d[2]:.2f} years. "
+         f"Both are inside the well-approximated range (≤ 2.5 years) and close to the 2-year floor: "
+         f"the data want trends that move faster than the floor allows.")
+```
+
+### Convergence
+
+```{python}
+#| label: convergence
+pd.DataFrame({
+    "divergent transitions": [diag["divergences"]],
+    "max tree depth hits": [diag["max_treedepth_hits"]],
+    "max R-hat": [round(diag["rhat_max"], 4)],
+    "parameters with R-hat > 1.01": [diag["rhat_n_over_1_01"]],
+    "min bulk ESS": [round(diag["ess_bulk_min"])],
+    "min tail ESS": [round(diag["ess_tail_min"])],
+    "wall time (min)": [round(diag["wall_seconds"] / 60, 1)],
+}).T.rename(columns={0: "full fit"})
+```
+
+## Shared trend and the CPI gate
+
+$g(t)$ is the item-average log-price trend. The gate compares it with the BLS CPI-U index for fresh fruits and vegetables, U.S. city average (FRED `CUSR0000SAF113`, seasonally adjusted; the unadjusted `CUUR0000SAF113` is also shown). Both series are monthly logs, rebased to their mean over December 2018 – February 2019.
+
+The gate was fixed before looking at the result. It **passes** if the correlation of monthly log levels is at least 0.8 **and** the correlation of 12-month log changes is at least 0.5. Levels alone would pass for any two upward-trending series; the 12-month changes test whether $g$ tracks the timing of produce inflation.
+
+```{python}
+#| label: fig-cpi
+#| fig-cap: "Shared trend g(t) (blue, median and 90% band) and CPI fresh fruits & vegetables, seasonally adjusted (orange), both as log change since Dec 2018 – Feb 2019, in %."
+m = cpi_m.copy()
+m.index = pd.PeriodIndex(m.index, freq="M").to_timestamp()
+base = m.index[:3]
+fig, ax = plt.subplots(figsize=(8, 3.2))
+gm = m[["g_q05", "g_med", "g_q95"]] - m["g_med"].loc[base].mean()
+cs = m["cpi_SA"] - m["cpi_SA"].loc[base].mean()  # cpi_monthly.csv already holds log CPI
+ax.fill_between(m.index, 100 * gm["g_q05"], 100 * gm["g_q95"], color=BLUE, alpha=0.2, lw=0)
+ax.plot(m.index, 100 * gm["g_med"], color=BLUE, label="model g(t)")
+c2 = gapped(100 * cs.dropna(), max_gap_days=45)
+ax.plot(c2.index, c2.values, color=ORANGE, label="CPI fresh fruits & vegetables (SA)")
+ax.axhline(0, color=GRAY, lw=0.8)
+ax.set_ylabel("log change, %")
+ax.legend(frameon=False, loc="upper left")
+fig.tight_layout()
+```
+
+```{python}
+#| label: cpi-table
+t = pd.DataFrame(cpi).T[["months", "level_r", "level_r_q05", "level_r_q95", "change12_r", "n_change",
+                         "cum_change_g_pct", "cum_change_cpi_pct", "share_cpi_inside_g90", "passed"]]
+t.columns = ["months", "level r", "level r 5%", "level r 95%", "12-month change r", "n changes",
+             "g cumulative %", "CPI cumulative %", "CPI inside g 90% band", "PASS"]
+t.round(3)
+```
+
+```{python}
+#| label: cpi-verdict
+#| output: asis
+sa = cpi["SA"]
+verdict = "PASS" if sa["passed"] else "FAIL"
+print(f"**Gate: {verdict}** (seasonally adjusted series). Level correlation {sa['level_r']:.2f} "
+      f"(threshold 0.8); 12-month change correlation {sa['change12_r']:.2f} (threshold 0.5). "
+      f"Cumulative change since the base: g {sa['cum_change_g_pct']:+.0f}%, CPI {sa['cum_change_cpi_pct']:+.0f}%.")
+```
+
+## Decomposition for selected items
+
+Each row shows one Produce Item:
+
+- **Price:** the advertised price (gray dots) and the model's location $a_i+g+d_i+s_i$ (blue).
+- **Trend:** the item's trend level $a_i+g+d_i$ (blue, with 90% band) and the shared part $a_i+g$ (orange). The gap between them is the item drift $d_i$.
+- **Seasonal Profile:** $s_i$ across the year, in % of price, with a 90% band.
+- **Anomalies:** standardized residuals; points beyond ±2.5 are orange.
+
+```{python}
+#| label: fig-decomp
+#| fig-cap: "Decomposition of eight Produce Items. Lines break at gaps of more than three weeks."
+#| fig-height: 18
+grid = pd.to_datetime(comp["grid"])
+fig, axes = plt.subplots(len(FOCUS), 4, figsize=(13, 2.3 * len(FOCUS)),
+                         gridspec_kw=dict(width_ratios=[3, 3, 1.6, 3]))
+for r, it in enumerate(FOCUS):
+    i = items.index(it)
+    obs = anom[anom.item == it].set_index("report_date")
+    ax = axes[r, 0]
+    ax.scatter(obs.index, np.exp(obs["y"]), s=3, color=GRAY, alpha=0.6, lw=0)
+    line(ax, obs.index, np.exp(obs["fitted"]), color=BLUE, lw=1.2)
+    ax.set_title(f"{it} — price, $ {units[it]}")
+    ax = axes[r, 1]
+    a_med = comp["a"][qi[0.5], i]
+    lvl = comp["a"][:, i][:, None] + comp["g"] + comp["D"][:, :, i]  # quantile-wise approximation
+    band(ax, grid_dates, np.exp(lvl[qi[0.05]]), np.exp(lvl[qi[0.95]]), color=BLUE)
+    line(ax, grid_dates, np.exp(a_med + comp["g"][qi[0.5]] + comp["D"][qi[0.5], :, i]), color=BLUE, lw=1.4,
+         label="item trend a+g+d")
+    line(ax, grid_dates, np.exp(a_med + comp["g"][qi[0.5]]), color=ORANGE, lw=1.2, label="shared part a+g")
+    ax.set_title("trend level, $")
+    if r == 0:
+        ax.legend(frameon=False, fontsize=7)
+    ax = axes[r, 2]
+    sr = comp["season_rel"][:, :, i]
+    ax.fill_between(grid, sr[qi[0.05]], sr[qi[0.95]], color=BLUE, alpha=0.2, lw=0)
+    ax.plot(grid, sr[qi[0.5]], color=BLUE)
+    ax.axhline(0, color=GRAY, lw=0.8)
+    ax.xaxis.set_major_formatter(plt.matplotlib.dates.DateFormatter("%b"))
+    ax.xaxis.set_major_locator(plt.matplotlib.dates.MonthLocator(bymonth=[1, 4, 7, 10]))
+    pct_axis(ax)
+    ax.set_title("Seasonal Profile, %")
+    ax = axes[r, 3]
+    z = obs["z"]
+    big = z.abs() > 2.5
+    ax.scatter(z.index[~big], z[~big], s=3, color=BLUE, lw=0)
+    ax.scatter(z.index[big], z[big], s=6, color=ORANGE, lw=0)
+    ax.axhline(0, color=GRAY, lw=0.8)
+    ax.set_title(f"anomalies (z); {big.mean() * 100:.1f}% beyond ±2.5")
+fig.tight_layout()
+```
+
+The trend bands combine quantiles of $a_i$, $g$ and $d_i$ component by component, so they are slightly too wide. The medians are exact.
+
+## Seasonality: which items have a repeatable season?
+
+The horseshoe never gives exact zeros, so a threshold is needed. It was fixed before looking at the results: an item **has a season** if the posterior 5% quantile of its seasonal half-range (half of peak-to-trough of $s_i$ over the year, in % of price) is at least 2%. Items that fail it show no Seasonal Profile.
+
+The model-free column comes from `season_check.py`:
+
+1. Detrend each item with a 52-week rolling median.
+2. Build one month-of-year profile per year.
+3. **r** is the mean leave-one-year-out correlation between a year's profile and the other years' average.
+4. The p-value comes from randomly rotating each year's profile, which breaks alignment across years.
+5. BH = significant at FDR 5% (Benjamini–Hochberg).
+
+```{python}
+#| label: fig-amplitude
+#| fig-cap: "Posterior seasonal half-range by item (median and 90% interval). Blue: has a season under the pre-set rule; gray: shrunk."
+s = season.sort_values("half_range_med")
+fig, ax = plt.subplots(figsize=(7, 9))
+y = np.arange(len(s))
+col = np.where(s["has_season"], BLUE, GRAY)
+ax.hlines(y, s["half_range_q05"], s["half_range_q95"], color=col, lw=2)
+ax.scatter(s["half_range_med"], y, color=col, s=14, zorder=3)
+ax.axvline(2.0, color=GRAY, lw=0.8, ls="--")
+ax.set_yticks(y, s.index, fontsize=8)
+ax.set_xlabel("seasonal half-range, % of price")
+ax.grid(axis="y", visible=False)
+fig.tight_layout()
+```
+
+```{python}
+#| label: season-table
+tab = season[["half_range_med", "half_range_q05", "half_range_q95", "has_season", "peak_doy", "trough_doy"]].join(
+    check[["r", "p", "bh_q05", "amp_pct"]], how="left")
+doy = lambda d: pd.Timestamp("2025-01-01") + pd.Timedelta(days=int(d) - 1)
+tab["peak"] = tab["peak_doy"].map(lambda d: doy(d).strftime("%b"))
+tab["trough"] = tab["trough_doy"].map(lambda d: doy(d).strftime("%b"))
+tab = tab.drop(columns=["peak_doy", "trough_doy"]).sort_values("half_range_med", ascending=False)
+tab.columns = ["half-range % (median)", "5%", "95%", "has season (model)", "model-free r", "p", "BH 5%",
+               "model-free half-range %", "peak", "trough"]
+tab.round(2)
+```
+
+```{python}
+#| label: season-compare
+#| output: asis
+n_model = int(season.has_season.sum())
+n_bh = int(check.bh_q05.sum())
+n_r5 = int((check.r > 0.5).sum())
+both = tab["has season (model)"] & tab["BH 5%"]
+print(f"The model finds **{n_model}** items with a season. The model-free check finds **{n_bh}** "
+      f"significant at FDR 5%, and **{n_r5}** with a strongly repeatable profile (r > 0.5). "
+      f"{int(both.sum())} items are flagged by both.")
+for it in ["Cauliflower", "Green Cabbage"]:
+    r = tab.loc[it]
+    print(f"\n- **{it}**: model half-range {r.iloc[0]:.1f}% (90%: {r.iloc[1]:.1f}–{r.iloc[2]:.1f}%), "
+          f"has season = {bool(r.iloc[3])}; model-free r = {r.iloc[4]:.2f}, p = {r.iloc[5]:.3f}; "
+          f"cheapest around {r['trough']}, dearest around {r['peak']}.")
+```
+
+## Dashboard outputs for the latest report
+
+For each item at the latest report:
+
+- **Current Price**: this week's advertised price, if the item was advertised.
+- **expected**: the model's location, $\exp(a_i+g+d_i+s_i)$.
+- **80% band**: the 10–90% posterior predictive interval.
+- **percentile**: the Current Price's percentile in the predictive distribution.
+- **Seasonal Norm**: the trend-adjusted Seasonal Profile at today's day of year.
+
+The latest week is part of the fit. With Student-t tails, one week moves the location very little; the rolling-origin evaluation below scores genuine out-of-sample bands.
+
+```{python}
+#| label: dashboard
+dd = dash.copy()
+dd["band"] = dd.apply(lambda r: f"{r.band_lo:.2f}–{r.band_hi:.2f}", axis=1)
+dd = dd[["unit", "current_price", "expected_price", "band", "percentile", "seasonal_norm", "has_season", "last_report"]]
+dd.columns = ["unit", "Current Price $", "expected $", "80% band $", "percentile", "Seasonal Norm $",
+              "season?", "last advertised"]
+dd.sort_values("percentile").round(2)
+```
+
+```{python}
+#| label: fig-profiles
+#| fig-cap: "Trend-adjusted Seasonal Profiles (expected price across the year at today's trend level) for items with a season, with the Current Price (orange dot) at today's date. The band is the 80% interval of the expected price (location), not the predictive band, so a Current Price outside it is not by itself unusual; the percentile column in the table above uses the full predictive distribution. Items without a season are omitted."
+show = [it for it in items if season.loc[it, "has_season"]]
+ncol = 6
+nrow = int(np.ceil(len(show) / ncol))
+fig, axes = plt.subplots(nrow, ncol, figsize=(13, 1.6 * nrow), sharex=True)
+today = pd.Timestamp("2025-01-01") + pd.Timedelta(days=dates[-1].day_of_year - 1)
+for ax, it in zip(axes.flat, show):
+    i = items.index(it)
+    pr = comp["profile"][:, :, i]
+    ax.fill_between(grid, pr[qi[0.1]], pr[qi[0.9]], color=BLUE, alpha=0.15, lw=0)
+    ax.plot(grid, pr[qi[0.5]], color=BLUE, lw=1.4)
+    cp = dash.loc[it, "current_price"]
+    if np.isfinite(cp):
+        ax.scatter([today], [cp], color=ORANGE, s=14, zorder=3)
+    ax.set_title(it, fontsize=8)
+    ax.tick_params(labelsize=7)
+    ax.xaxis.set_major_formatter(plt.matplotlib.dates.DateFormatter("%b"))
+    ax.xaxis.set_major_locator(plt.matplotlib.dates.MonthLocator(bymonth=[1, 7]))
+for ax in axes.flat[len(show):]:
+    ax.set_visible(False)
+fig.tight_layout()
+```
+
+## Validation
+
+### 1. Simulation-based calibration: **not passed for the final program**
+
+SBC was run twice, and only the first run is a valid pass.
+
+**First program version: passed.** That version was all non-centred, with sum-to-zero by mean-subtraction and an HSGP sized for lengthscales up to 8 years. The reduced problem was 8 items (Strawberries, Asparagus, Cauliflower, Green Cabbage, Broccoli Crowns, Bananas, Tomatoes, Lemons) on the last 4 years of real report dates, with real ads and missing-report pattern. Each refit used 2 chains × (500 + 500), thinned to 100 draws. There were 100 prior simulations and 50 zero-season simulations.
+
+- **Ranks:** all 25 ranked quantities were consistent with uniform. The smallest χ² p-value was 0.059 (ℓ_d).
+- **Coverage:** 90%-interval coverage was 0.81–0.93 (mean about 0.88).
+- **Sampling:** 29 of 100 prior fits and 21 of 50 zero-season fits had some divergent transitions; median max R-hat was 1.02.
+
+That run validated the model specification and the numpy simulator and reconstruction code (`common.forward`). But that program was far too slow on the real data: tree depth 10, and no draws after an hour.
+
+**Final program: sampling fails on simulated data.** The final program (centred, item-total trend coefficients, per-item whitening) samples the real data acceptably. On simulated data from the prior it does not:
+
+- **First full run:** all 150 simulations had max R-hat around 3. This run had a bug (the whitening was computed from the real prices rather than the simulated ones); its output is kept under `output/sbc/superseded/` and is not a valid SBC.
+- **After fixing the bug:** 16 probe simulations on the 4-year window, then 8 on the full 8-year window. Most chains still ran at tree depth 10 with between-chain R-hat around 3. That held even when the whitening was set from each simulation's true hyperparameters, which is allowed in SBC because it is a bijection and leaves the posterior unchanged.
+
+The final program's speed comes from parameterisation choices tuned to the real data's regime: strong data and lengthscales near 2 years. Draws from these priors often fall outside that regime. **Calibration of the final program is therefore unverified.** The posterior it targets is the same model as the first version up to the HSGP sizing and the form of the sum-to-zero prior, and equality of log densities between program versions was checked directly. Closing this needs either SBC with priors narrowed to the realistic regime, which would also be a change to the model, or a parameterisation robust across the prior.
+
+```{python}
+#| label: sbc-probe
+pr = pd.read_parquet(OUT / "sbc" / "probe_final_program.parquet")
+pr[["sim", "divergences", "treedepth_mean", "rhat_max", "true:log_sigma_mu", "true:alpha_g", "true:ell_g",
+    "true:log_tau_s"]].round(2)
+```
+
+### 2–3. Rolling-origin forecasts against two baselines
+
+```{python}
+#| label: rolling-setup
+#| output: asis
+import rolling as R
+sc = pd.read_parquet(OUT / "rolling" / "scores.parquet")
+ors = sorted(sc.origin.unique())
+rd = [json.loads(p.read_text()) for p in sorted((OUT / "rolling").glob("*_diag.json"))]
+rd = pd.DataFrame(rd)
+print(f"{len(ors)} origins: " + ", ".join(str(pd.Timestamp(o).date()) for o in ors) + ". "
+      "At each origin every model sees only reports dated before it and forecasts the next 4 reports. "
+      "Model refits use 4 chains × (500 warmup + 500 draws), each chain initialised from a random draw "
+      "of the full fit (cold-started chains sometimes stuck in early warmup for over an hour; initial values "
+      "do not change the posterior that converged chains target, and R-hat across chains is reported below).\n\n"
+      "Baselines:\n\n"
+      "- **nopool**: per item, nothing shared. A conjugate Bayesian regression on the same basis "
+      "(intercept, the same pinned HSGP trend basis with a fixed GP prior of lengthscale 2.1 years and "
+      "amplitude 0.3, and K = 4 Fourier terms with sd 0.2/k), Normal–Inverse-Gamma, so the predictive "
+      "is Student-t. A Stan version with per-item lengthscales and Student-t errors (`nopool.stan`) "
+      "mixed too slowly to refit 8 times, so it was dropped.\n"
+      "- **snaive**: the log price at the same week last year plus the recent trend ratio (the mean "
+      "over the 28 days before the origin minus the same 28 days a year earlier). Its predictive "
+      "distribution is the item's own empirical error for this rule at the same horizon over the "
+      "previous 3 years.\n\n"
+      "All scores are on log price, so a CRPS of 0.05 is roughly a 5% error.\n")
+```
+
+Diagnostics of the 8 model refits. R-hat and ESS are over all parameters, and the worst is the shared-trend coefficient direction described above. These refits ran with 4 × 500 draws while 30 cores were shared with SBC, so the wall times are not representative.
+
+```{python}
+#| label: rolling-diag
+rd.assign(wall_min=(rd.wall / 60).round(1))[["origin", "wall_min", "divergences", "rhat_max", "ess_bulk_min"]].round(3)
+```
+
+Below, every model is scored only on the (origin, item, step) cells that all three models forecast. The seasonal-naive baseline needs the same week last year.
+
+```{python}
+#| label: rolling-table
+key = ["origin", "item", "step"]
+cnt = sc.groupby(key).model.nunique()
+keep = cnt[cnt == sc.model.nunique()].index
+scc = sc.set_index(key).loc[keep].reset_index()
+tab = (scc[scc.step.isin([1, 4])].groupby(["step", "model"])
+       .agg(n=("crps", "size"), CRPS=("crps", "mean"), MAE=("abs_err", "mean"),
+            coverage80=("in80", "mean"), width80=("width80", "mean")))
+tab.round(4)
+```
+
+```{python}
+#| label: fig-pit
+#| fig-cap: "PIT histograms for steps 1–4 pooled (flat = calibrated; U-shape = intervals too narrow; hump = too wide)."
+models = ["decomp", "nopool", "snaive"]
+fig, axes = plt.subplots(1, 3, figsize=(10, 2.4), sharey=True)
+for ax, mdl in zip(axes, models):
+    p = scc.loc[scc.model == mdl, "pit"]
+    ax.hist(p, bins=10, range=(0, 1), color=BLUE)
+    ax.axhline(len(p) / 10, color=GRAY, lw=0.8)
+    ax.set_title(f"{mdl} (n={len(p)})")
+fig.tight_layout()
+```
+
+```{python}
+#| label: rolling-season
+by_season = (scc.groupby(["season", "model"]).agg(CRPS=("crps", "mean"), coverage80=("in80", "mean"), n=("crps", "size"))
+             .unstack("model"))
+by_season.round(3)
+```
+
+```{python}
+#| label: rolling-item
+by_item = scc.groupby(["item", "model"]).agg(CRPS=("crps", "mean"), cov=("in80", "mean")).unstack("model")
+by_item.columns = [f"{a} {b}" for a, b in by_item.columns]
+by_item["decomp best?"] = by_item[["CRPS decomp", "CRPS nopool", "CRPS snaive"]].idxmin(axis=1).eq("CRPS decomp")
+by_item.sort_values("CRPS decomp").round(3)
+```
+
+## CI cost: the weekly update
+
+```{python}
+#| label: ci
+ci_path = OUT / "ci" / "ci_update.json"
+if ci_path.exists():
+    ci = pd.DataFrame(json.loads(ci_path.read_text())).T
+    cols = [c for c in ["wall", "divergences", "rhat_max", "ess_bulk_min", "expected_max_abs_pct",
+                        "expected_mean_abs_pct", "q10_max_abs_pct", "q90_max_abs_pct",
+                        "pct_max_abs_pts", "pct_mean_abs_pts", "error"] if c in ci.columns]
+    ci = ci[cols]
+    ci["wall"] = ci["wall"].astype(float).round(0)
+    display(ci)
+```
+
+**Setup.** Last week's fit uses data through the previous report. A new report arrives, and each strategy produces the latest-report predictive distribution for all 45 items. It is compared with the full fit on the same data. The comparison columns are absolute differences:
+
+- the expected price, in % of price;
+- the 10% and 90% band edges, in %;
+- the Current Price percentile, in percentile points.
+
+`full_half_vs_half` compares chains 1–2 with chains 3–4 of the full fit. That is the Monte Carlo noise floor: two equally good fits differ by this much.
+
+**Timing.**
+
+- The `full` row's wall time (about 28 min) was measured while 24 other cores ran SBC. The `last_week_full` row is the same full fit on an idle machine: **12.4 min on 4 cores**.
+- Cold-started fits spend most of their time in early warmup at tree depth 10. A cold "short" fit (300 warmup + 250 draws) therefore still takes 9.6 min, and it is not converged (R-hat 1.57, ESS 7).
+- **Pathfinder** takes 33 s but is far off: percentiles differ by up to 54 points.
+- **Warm starts** reuse last week's final draw per chain as inits, plus its step size and diagonal metric. They give 1000 draws in **74 s with no adaptation**, or 202 s with 150 adaptation iterations. Their expected prices, bands and percentiles agree with the full fit at the noise floor: mean percentile difference 1.4 points against 1.0 for the noise floor; mean expected-price difference 0.1%.
+
+**Recommended CI strategy.**
+
+1. Cache last week's fit as a build artifact: the final draw of each chain, the step sizes and the diagonal metric (a few hundred kB), plus the compiled model.
+2. Each week, run the warm start with no adaptation: 4 chains × 250 draws, about 75 s on 4 cores here, perhaps 2–3 min on a 4-vCPU GitHub runner.
+3. Guard it. If there are any divergences, or R-hat on the latest-week expected prices exceeds 1.05, fall back to a full refit: about 12 min here, perhaps 20–25 min on a runner, still well inside Actions limits.
+4. Run a scheduled full refit every 4–8 weeks to refresh the adaptation. This also covers the HSGP domain, which is fixed for the year in the warm-start test.
+
+Caveats: this was measured for one week only. Chaining warm starts over many weeks without re-adaptation is untested, and the coefficient-level R-hat of the warm start (1.19) is no better than the full fit's slow direction.
+
+## Deviations from the agreed spec, and open problems
+
+**Deviations from tickets/0002, and why.**
+
+1. **HSGP boundary factor sized for the posterior, not the prior.** $c = 2.0$, $m = 7$, which approximates the kernel well for $\ell \le 2.5$ years. The posterior lengthscales sit at about 2.1 years, so this covers them (see the check above). A larger $c$ that covered the prior's tail (up to 8 years: $c=6.4$, $m=23$) made the basis functions near-collinear over the 8-year window. The sampler then ran at tree depth 10 and had produced no draws after an hour.
+2. **Centred, not non-centred, parameterisation** for the GP coefficients, item drift, $\log\sigma_i$, $\log(\nu_i-1)$ and the drift amplitudes. Each item has about 390 observations, so the data dominate, which is the regime where centred works and non-centred forms scale–coefficient "bananas". The seasonal coefficients stay non-centred because the horseshoe's null items are the weak-data case; that was also faster in a direct comparison.
+3. **Exact reparameterisations** (same posterior, verified by equal log densities at matched points). The model samples each item's total trend coefficients $v_i = b_g + w_i$, so $b_g = \bar v$ and $w_i = v_i - \bar v$; this is the sum-to-zero constraint. It then whitens each item's block $(a_i, v_i)$ with a fixed affine map computed from the data and nominal hyperparameters. Without these, the shared trend's coefficients mixed badly (R-hat 1.12 after 4000 draws).
+4. **Sum-to-zero** is on the drift coefficients themselves, so $\sum_i d_i(t) = 0$ holds exactly and $g$ is the equal-weight item-average trend.
+5. **$\beta$ is a single global coefficient**, not per item.
+6. **Rolling origin**: refits use 4 chains × (500 + 500) draws rather than 1000 + 1000. The August 2025 origin moved to October, because August sits inside the 70-day archive gap (2025-07-18 → 2025-09-26). Ads at forecast dates are unknown, so the forecasts use the item's last observed ads.
+7. **Dashboard band** for the latest report is in-sample: the latest week is in the fit.
+8. **Horseshoe settings**: global scale $\tau \sim C^+(0, 0.01)$, slab scale 0.3, slab df 4. "Has a season" uses a pre-set threshold (posterior 5% quantile of half-range ≥ 2%), because the horseshoe never yields exact zeros.
+
+**Open problems.**
+
+- **Lengthscales sit on the 2-year floor** ($\ell_g \approx 2.1$, $\ell_d \approx 2.03$ years). The data want trends that move faster than the floor allows, and the 2021–22 surge in particular. Lowering the floor risks the drift absorbing seasonality. A Matérn-3/2 kernel, or a short-lengthscale component with a strong prior, are alternatives that haven't been tried.
+- **"Has a season" is a threshold, not a horseshoe zero.** The global scale $\tau$ settles near 0.03, well above $\tau_0=0.01$, so the horseshoe is selective only for items whose season is under about 2%. With 8 years of weekly data, even a ±3% season is statistically detectable. Whether a season is *repeatable* and whether it is *large enough to show* are different questions, and the dashboard needs the second.
+- **Slow mixing in one shared direction.** A combination of the shared trend's even-shaped basis coefficients ($b_{g,1}, b_{g,3}, b_{g,5}$) still mixes slowly: max R-hat 1.02, bulk ESS about 150 from 4000 draws. Its effect on $g(t)$ and on the predictions is negligible (R-hat ≤ 1.004), but it doesn't meet a strict R-hat < 1.01 on every coefficient.
+- **Off-season extrapolation.** For items with no ads in part of the year (cherries, watermelon), the Seasonal Profile in those months is extrapolated by the Fourier terms and should not be shown.
+- **Anomalies cluster around holidays** (sweet potatoes at Thanksgiving, cabbage in March). With $K=4$ harmonics these partly leak into $s_i$. Holiday terms are the v1 question in the ticket.
+- **Prior predictive checks** were not run as a separate step. The SBC simulations are prior-predictive draws, so summarising their simulated price paths (ranges of seasonal swing, trend change and weekly noise) against the real data would be a cheap addition.

@@ -1,0 +1,8 @@
+output/
+# compiled Stan executables
+decomp
+nopool
+*.hpp
+report.html
+report_files/
+.quarto/

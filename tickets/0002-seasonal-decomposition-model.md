@@ -53,7 +53,15 @@ y[i,t] ~ Student-t(ν, log μ[i,t], σ[i,t]),   σ[i,t]² = σ_item[i]² + τ² 
 
 ## Status
 
-Revised model agreed 2026-12-09. Prototype goes to a sub-agent once the corrected archive is parsed.
+Revised model agreed 2026-12-09. Prototype built 2026-12-09 under `model/` (report: `model/report.qmd`).
+
+- Real-data fit: 0 divergences, 12.4 min on 4 cores. The trend and latest-week expected prices are converged; one combination of shared-trend coefficients mixes slowly (max R-hat 1.022, min ESS 146).
+- CPI check: **pass** (level r 0.99, 12-month-change r 0.84; thresholds 0.8 / 0.5).
+- SBC: the first, all-non-centred version passed. The final version, changed so it samples the real data, **fails to sample simulated data drawn from the priors, so its calibration is unverified**. Suspected cause: priors too wide.
+- Rolling-origin, 8 origins: beats seasonal-naive by 5–7 SE. **Ties the no-pooling per-item baseline** (within ±1.5 SE). 80% intervals cover about 74% (too narrow).
+- Seasonality: 30/45 items have a detectable season, 16 a large one. Cauliflower has none (half-range 2.8%). Cabbage has a real season (7.5%), lowest in early April.
+- Weekly CI: warm start from last week's fit, no adaptation, 4×250 draws: 74 s, matches the full fit within Monte Carlo noise (tested for one week). Fall back to a full refit on divergences or R-hat > 1.05; full refit every 4–8 weeks.
+- Open: trend lengthscales sit at the 2-year floor; seasons extrapolated in months with no ads; holiday leakage; the prior predictive check that should precede any re-run of SBC.
 
 ## Options and criteria
 
