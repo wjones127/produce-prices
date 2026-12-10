@@ -2,15 +2,19 @@
 
 Sources, in order:
   1. ESMIS (esmis.nal.usda.gov), the official archive, which lists releases ten per page.
-  2. The Barchart S3 mirror, for weeks ESMIS is missing (e.g. after its last listed release).
+  2. The Barchart S3 mirror, for weeks after the last ESMIS release.
 
-PDFs are saved as data/raw/usda_pdf/YYYY-MM-DD.pdf, keyed by report date. Existing files
-are skipped, so the script can be re-run to pick up new weeks.
+Each PDF is saved as data/raw/usda_pdf/YYYY-MM-DD.pdf using the report date printed inside
+it. Dates from the listing page or URL are not trusted: ESMIS listing pages put a
+"current release" link at the top of every page, and a PDF link precedes its date link, so
+pairing by page order mislabels reports.
 """
 
 import datetime as dt
 import re
+import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -21,67 +25,74 @@ LISTING = ESMIS + "/concern/publications/vq27zn46v?page={page}"
 MIRROR = "https://s3.amazonaws.com/barchart-news-store-prod/external_links/USDA/{ymd}-fvwretail.pdf"
 OUT = Path(__file__).resolve().parent.parent / "data" / "raw" / "usda_pdf"
 
-# Each release on a listing page: a link to its dated publication page, then its PDF link(s).
-RELEASE_RE = re.compile(
-    r'/publication/national-retail-report-fruits-and-vegetables/(\d{4}-\d{2}-\d{2})'
-    r'|(/sites/default/release-files/vq27zn46v/[^"]+?\.(?:PDF|pdf))'
+PDF_LINK = re.compile(r'(/sites/default/release-files/vq27zn46v/[^"]+?\.(?:PDF|pdf))')
+PRINTED_DATE = re.compile(
+    r"(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),\s+([A-Z][a-z]+ \d{1,2}, \d{4})"
 )
 
 
-def esmis_releases(client: httpx.Client) -> dict[str, str]:
-    """Map report date -> PDF URL across every ESMIS listing page."""
-    releases: dict[str, str] = {}
+def printed_date(pdf_bytes: bytes) -> dt.date | None:
+    """The report date printed on the first pages of the PDF."""
+    with tempfile.NamedTemporaryFile(suffix=".pdf") as f:
+        f.write(pdf_bytes)
+        f.flush()
+        text = subprocess.run(["pdftotext", "-l", "2", "-layout", f.name, "-"],
+                              capture_output=True, text=True).stdout
+    m = PRINTED_DATE.search(text)
+    return dt.datetime.strptime(m.group(1), "%B %d, %Y").date() if m else None
+
+
+def save(pdf_bytes: bytes, source: str) -> dt.date | None:
+    date = printed_date(pdf_bytes)
+    if date is None:
+        print(f"{source}: no printed date, skipped", file=sys.stderr)
+        return None
+    dest = OUT / f"{date.isoformat()}.pdf"
+    if not dest.exists():
+        dest.write_bytes(pdf_bytes)
+        print(f"{date} from {source}", file=sys.stderr)
+    return date
+
+
+def fetch_pdf(client: httpx.Client, url: str) -> bytes | None:
+    r = client.get(url)
+    return r.content if r.status_code == 200 and r.content.startswith(b"%PDF") else None
+
+
+def esmis_pdf_urls(client: httpx.Client) -> list[str]:
+    urls: list[str] = []
     page = 1
     while True:
-        html = client.get(LISTING.format(page=page)).text
-        pending_date = None
-        found = 0
-        for date, pdf in RELEASE_RE.findall(html):
-            if date:
-                pending_date = date
-            elif pdf and pending_date and pending_date not in releases:
-                releases[pending_date] = ESMIS + pdf
-                found += 1
-        print(f"page {page}: {found} releases", file=sys.stderr)
-        if found == 0:
+        found = [ESMIS + p for p in PDF_LINK.findall(client.get(LISTING.format(page=page)).text)]
+        new = [u for u in dict.fromkeys(found) if u not in urls]
+        print(f"page {page}: {len(new)} new PDF links", file=sys.stderr)
+        if not new:
             break
+        urls += new
         page += 1
         time.sleep(1)
-    return releases
-
-
-def download(client: httpx.Client, url: str, dest: Path) -> bool:
-    r = client.get(url)
-    if r.status_code != 200 or not r.content.startswith(b"%PDF"):
-        return False
-    dest.write_bytes(r.content)
-    return True
+    return urls
 
 
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     with httpx.Client(timeout=60, follow_redirects=True) as client:
-        releases = esmis_releases(client)
-        print(f"ESMIS lists {len(releases)} releases", file=sys.stderr)
-        for date, url in sorted(releases.items()):
-            dest = OUT / f"{date}.pdf"
-            if not dest.exists():
-                ok = download(client, url, dest)
-                print(f"{date} esmis {'ok' if ok else 'FAILED'}", file=sys.stderr)
-                time.sleep(1)
+        dates = []
+        for url in esmis_pdf_urls(client):
+            if (content := fetch_pdf(client, url)) and (d := save(content, "esmis")):
+                dates.append(d)
+            time.sleep(1)
 
-        # Fill weeks after the last ESMIS release from the mirror (reports come out on Fridays).
-        last = max(dt.date.fromisoformat(d) for d in releases) if releases else dt.date(2020, 1, 3)
-        day = last + dt.timedelta(days=7)
+        # Weeks after the last ESMIS release, from the mirror (reports come out on Fridays).
+        day = max(dates) + dt.timedelta(days=7)
         while day <= dt.date.today():
-            dest = OUT / f"{day.isoformat()}.pdf"
-            if not dest.exists():
+            if not (OUT / f"{day.isoformat()}.pdf").exists():
                 for candidate in (day, day - dt.timedelta(days=1), day + dt.timedelta(days=1)):
-                    if download(client, MIRROR.format(ymd=candidate.strftime("%Y%m%d")), OUT / f"{candidate.isoformat()}.pdf"):
-                        print(f"{candidate} mirror ok", file=sys.stderr)
+                    if content := fetch_pdf(client, MIRROR.format(ymd=candidate.strftime("%Y%m%d"))):
+                        save(content, "mirror")
                         break
                 else:
-                    print(f"{day} mirror MISSING", file=sys.stderr)
+                    print(f"{day}: missing from mirror", file=sys.stderr)
                 time.sleep(1)
             day += dt.timedelta(days=7)
 

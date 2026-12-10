@@ -47,16 +47,12 @@ con = ibis.duckdb.connect()
 obs = con.read_parquet("data/usda_observations.parquet", table_name="usda")
 bls = con.read_parquet("data/bls_observations.parquet", table_name="bls")
 
-# items.csv maps each Produce Item to its USDA series. Regional tables truncate some commodity
-# names ("Peppers (Bell"), so nw_commodity / nw_variety override the National names there.
+# items.csv maps each Produce Item to its USDA series names, one row per (item, region, name
+# variant): regional tables truncate some names ("Peppers (Bell") and the two report layouts
+# name some series differently ("Peppers, Bell Type" vs "Peppers (Bell Type)").
 item_csv = pd.read_csv("items.csv", keep_default_na=False)
-nat_map = item_csv.assign(region="National")
-nw_map = item_csv.assign(
-    region="Northwest",
-    commodity=item_csv.nw_commodity.where(item_csv.nw_commodity != "", item_csv.commodity),
-    variety=item_csv.nw_variety.where(item_csv.nw_commodity != "", item_csv.variety),
-)
-mapping = ibis.memtable(pd.concat([nat_map, nw_map])[["item", "region", "commodity", "variety", "unit"]])
+mapping = ibis.memtable(item_csv[["item", "region", "commodity", "variety", "unit"]])
+item_csv = item_csv.drop_duplicates("item")
 
 series = (
     obs.join(mapping, ["region", "commodity", "variety", "unit"])

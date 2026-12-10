@@ -1,46 +1,94 @@
-item,category,commodity,variety,unit,nw_commodity,nw_variety
-Green Cabbage,Vegetables,Cabbage,Round Green Type,per lb,,
-Red Cabbage,Vegetables,Cabbage,Red Type,per lb,,
-Cauliflower,Vegetables,Cauliflower,,each,,
-Broccoli Crowns,Vegetables,Broccoli,Crown Cut,per lb,,
-Brussels Sprouts,Vegetables,Brussels Sprouts,,per lb,Brussels,
-Bok Choy,Vegetables,Bok Choy,,per lb,,
-Zucchini,Vegetables,Squash,Zucchini,per lb,,
-Butternut Squash,Vegetables,Squash,Butternut,per lb,,
-Sweet Potatoes,Vegetables,Sweet Potatoes,,per lb,,
-Carrots,Vegetables,Carrots,,per lb,,
-Celery,Vegetables,Celery,,each,,
-Green Beans,Vegetables,Beans,Round Green Type,per lb,,
-Asparagus,Vegetables,Asparagus,Green,per lb,,
-Sweet Corn,Vegetables,Corn-Sweet,,each,,
-Cucumbers,Vegetables,Cucumbers,,each,,
-Eggplant,Vegetables,Eggplant,,per lb,,
-Cilantro,Vegetables,Cilantro,,per bunch,,
-White Mushrooms,Vegetables,Mushrooms,White,8 oz package,,
-Tomatoes,Vegetables,Tomatoes,,per lb,,
-Green Bell Peppers,Vegetables,"Peppers, Bell Type",Green,each,Peppers (Bell,Green
-Red Bell Peppers,Vegetables,"Peppers, Bell Type",Red,per lb,Peppers (Bell,Red
-Iceberg Lettuce,Vegetables,"Lettuce, Iceberg",,each,Lettuce,Iceberg
-Yellow Onions,Onions And Potatoes,"Onions, Dry",Yellow,per lb,,
-Red Onions,Onions And Potatoes,"Onions, Dry",Red,per lb,,
-Russet Potatoes,Onions And Potatoes,Potatoes,Russet,per lb,,
-Russet Potatoes (5 lb),Onions And Potatoes,Potatoes,Russet,5 lb bag,,
-Red Potatoes,Onions And Potatoes,Potatoes,Round Red,per lb,,
-Bananas,Fruit,Bananas,,per lb,,
-Fuji Apples,Fruit,Apples,Fuji,per lb,,
-Honeycrisp Apples,Fruit,Apples,Honeycrisp,per lb,,
-Granny Smith Apples,Fruit,Apples,Granny Smith,per lb,,
-Bartlett Pears,Fruit,Pears,Bartlett,per lb,,
-D'Anjou Pears,Fruit,Pears,D'Anjou,per lb,,
-Navel Oranges,Fruit,Oranges,Navel,per lb,,
-Clementines (3 lb),Fruit,Clementines,,3 lb bag,,
-Lemons,Fruit,Lemons,,each,,
-Limes,Fruit,Limes,,each,,
-Strawberries (1 lb),Fruit,Strawberries,,1 lb package,,
-Red Grapes,Fruit,Grapes,Red Seedless,per lb,,
-Cherries,Fruit,Cherries,Red Varieties,per lb,,
-Pineapple,Fruit,Pineapples,,each,,
-Avocados,Fruit,Avocados,Hass,each,,
-Kiwifruit,Fruit,Kiwifruit,Hayward,each,,
-Honeydew,Fruit,Honeydews,,each,,
-Watermelon,Fruit,Watermelons,Red Flesh Seedless Type,each,,
+item,category,region,commodity,variety,unit
+Green Cabbage,Vegetables,National,Cabbage,Round Green Type,per lb
+Green Cabbage,Vegetables,Northwest,Cabbage,Round Green Type,per lb
+Red Cabbage,Vegetables,National,Cabbage,Red Type,per lb
+Red Cabbage,Vegetables,Northwest,Cabbage,Red Type,per lb
+Cauliflower,Vegetables,National,Cauliflower,,each
+Cauliflower,Vegetables,Northwest,Cauliflower,,each
+Broccoli Crowns,Vegetables,National,Broccoli,Crown Cut,per lb
+Broccoli Crowns,Vegetables,Northwest,Broccoli,Crown Cut,per lb
+Brussels Sprouts,Vegetables,National,Brussels Sprouts,,per lb
+Brussels Sprouts,Vegetables,Northwest,Brussels,,per lb
+Bok Choy,Vegetables,National,Bok Choy,,per lb
+Bok Choy,Vegetables,Northwest,Bok Choy,,per lb
+Zucchini,Vegetables,National,Squash,Zucchini,per lb
+Zucchini,Vegetables,Northwest,Squash,Zucchini,per lb
+Butternut Squash,Vegetables,National,Squash,Butternut,per lb
+Butternut Squash,Vegetables,Northwest,Squash,Butternut,per lb
+Sweet Potatoes,Vegetables,National,Sweet Potatoes,,per lb
+Sweet Potatoes,Vegetables,Northwest,Sweet Potatoes,,per lb
+Carrots,Vegetables,National,Carrots,,per lb
+Carrots,Vegetables,Northwest,Carrots,,per lb
+Celery,Vegetables,National,Celery,,each
+Celery,Vegetables,Northwest,Celery,,each
+Green Beans,Vegetables,National,Beans,Round Green Type,per lb
+Green Beans,Vegetables,Northwest,Beans,Round Green Type,per lb
+Asparagus,Vegetables,National,Asparagus,Green,per lb
+Asparagus,Vegetables,Northwest,Asparagus,Green,per lb
+Sweet Corn,Vegetables,National,Corn-Sweet,,each
+Sweet Corn,Vegetables,Northwest,Corn-Sweet,,each
+Cucumbers,Vegetables,National,Cucumbers,,each
+Cucumbers,Vegetables,Northwest,Cucumbers,,each
+Eggplant,Vegetables,National,Eggplant,,per lb
+Eggplant,Vegetables,Northwest,Eggplant,,per lb
+Cilantro,Vegetables,National,Cilantro,,per bunch
+Cilantro,Vegetables,Northwest,Cilantro,,per bunch
+White Mushrooms,Vegetables,National,Mushrooms,White,8 oz package
+White Mushrooms,Vegetables,Northwest,Mushrooms,White,8 oz package
+Tomatoes,Vegetables,National,Tomatoes,,per lb
+Tomatoes,Vegetables,Northwest,Tomatoes,,per lb
+Green Bell Peppers,Vegetables,National,"Peppers, Bell Type",Green,each
+Green Bell Peppers,Vegetables,Northwest,Peppers (Bell,Green,each
+Red Bell Peppers,Vegetables,National,"Peppers, Bell Type",Red,per lb
+Red Bell Peppers,Vegetables,Northwest,Peppers (Bell,Red,per lb
+Iceberg Lettuce,Vegetables,National,"Lettuce, Iceberg",,each
+Iceberg Lettuce,Vegetables,Northwest,Lettuce,Iceberg,each
+Yellow Onions,Onions And Potatoes,National,"Onions, Dry",Yellow,per lb
+Yellow Onions,Onions And Potatoes,Northwest,"Onions, Dry",Yellow,per lb
+Red Onions,Onions And Potatoes,National,"Onions, Dry",Red,per lb
+Red Onions,Onions And Potatoes,Northwest,"Onions, Dry",Red,per lb
+Russet Potatoes,Onions And Potatoes,National,Potatoes,Russet,per lb
+Russet Potatoes,Onions And Potatoes,Northwest,Potatoes,Russet,per lb
+Russet Potatoes (5 lb),Onions And Potatoes,National,Potatoes,Russet,5 lb bag
+Russet Potatoes (5 lb),Onions And Potatoes,Northwest,Potatoes,Russet,5 lb bag
+Red Potatoes,Onions And Potatoes,National,Potatoes,Round Red,per lb
+Red Potatoes,Onions And Potatoes,Northwest,Potatoes,Round Red,per lb
+Bananas,Fruit,National,Bananas,,per lb
+Bananas,Fruit,Northwest,Bananas,,per lb
+Fuji Apples,Fruit,National,Apples,Fuji,per lb
+Fuji Apples,Fruit,Northwest,Apples,Fuji,per lb
+Honeycrisp Apples,Fruit,National,Apples,Honeycrisp,per lb
+Honeycrisp Apples,Fruit,Northwest,Apples,Honeycrisp,per lb
+Granny Smith Apples,Fruit,National,Apples,Granny Smith,per lb
+Granny Smith Apples,Fruit,Northwest,Apples,Granny Smith,per lb
+Bartlett Pears,Fruit,National,Pears,Bartlett,per lb
+Bartlett Pears,Fruit,Northwest,Pears,Bartlett,per lb
+D'Anjou Pears,Fruit,National,Pears,D'Anjou,per lb
+D'Anjou Pears,Fruit,Northwest,Pears,D'Anjou,per lb
+Navel Oranges,Fruit,National,Oranges,Navel,per lb
+Navel Oranges,Fruit,Northwest,Oranges,Navel,per lb
+Clementines (3 lb),Fruit,National,Clementines,,3 lb bag
+Clementines (3 lb),Fruit,Northwest,Clementines,,3 lb bag
+Lemons,Fruit,National,Lemons,,each
+Lemons,Fruit,Northwest,Lemons,,each
+Limes,Fruit,National,Limes,,each
+Limes,Fruit,Northwest,Limes,,each
+Strawberries (1 lb),Fruit,National,Strawberries,,1 lb package
+Strawberries (1 lb),Fruit,Northwest,Strawberries,,1 lb package
+Red Grapes,Fruit,National,Grapes,Red Seedless,per lb
+Red Grapes,Fruit,Northwest,Grapes,Red Seedless,per lb
+Cherries,Fruit,National,Cherries,Red Varieties,per lb
+Cherries,Fruit,Northwest,Cherries,Red Varieties,per lb
+Pineapple,Fruit,National,Pineapples,,each
+Pineapple,Fruit,Northwest,Pineapples,,each
+Avocados,Fruit,National,Avocados,Hass,each
+Avocados,Fruit,Northwest,Avocados,Hass,each
+Kiwifruit,Fruit,National,Kiwifruit,Hayward,each
+Kiwifruit,Fruit,Northwest,Kiwifruit,Hayward,each
+Honeydew,Fruit,National,Honeydews,,each
+Honeydew,Fruit,Northwest,Honeydews,,each
+Watermelon,Fruit,National,Watermelons,Red Flesh Seedless Type,each
+Watermelon,Fruit,Northwest,Watermelons,Red Flesh Seedless Type,each
+Green Bell Peppers,Vegetables,National,Peppers (Bell Type),Green,each
+Red Bell Peppers,Vegetables,National,Peppers (Bell Type),Red,per lb
+Iceberg Lettuce,Vegetables,National,Lettuce,Iceberg,each
