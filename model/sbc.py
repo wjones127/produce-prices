@@ -59,9 +59,9 @@ def halfnormal(rng, sd):
     return abs(rng.normal(0, sd))
 
 
-def draw_prior(rng, design) -> dict:
+def draw_prior(rng, design, priors: dict | None = None) -> dict:
     """One draw of the natural parameters from the priors in decomp.stan."""
-    p = C.PRIORS
+    p = priors or C.PRIORS
     I, M, K2 = len(design.items), design.m, 2 * design.K
     hs = C.HSGPConfig()
     sl = design.sqrt_lam
@@ -177,7 +177,7 @@ def one(args):
     return row
 
 
-def run(n_prior=100, n_zero=50, workers=12):
+def run(n_prior=100, n_zero=50, workers=14):
     OUT.mkdir(parents=True, exist_ok=True)
     jobs = [("prior", k) for k in range(n_prior)] + [("zero_season", k) for k in range(n_zero)]
     rows = []

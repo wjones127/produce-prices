@@ -83,8 +83,13 @@ class HSGPConfig:
     """
 
     ell_floor: float = 2.0  # years
-    ell_prior_median: float = 3.0
-    ell_prior_sdlog: float = 0.5
+    # Lengthscale prior matched to what the basis can represent (c = 2, m = 7: accurate for
+    # l <= 2.5 years, kernel error 0.03 at 3 years): 95% of the mass in [2, 3.1] years. The first
+    # prototype used lognormal(log 3, 0.5) (tail to ~8 years); in SBC the posterior wandered to
+    # large l, where the centred high-frequency drift coefficients have prior sd ~1e-5 and the
+    # sampler's step size collapsed (Hessian curvature ~4e7 in the whitened coordinates).
+    ell_prior_median: float = 2.3
+    ell_prior_sdlog: float = 0.15
     ell_check_hi: float = 2.5  # years; c is sized so lengthscales up to here are well approximated
 
     def c_and_m(self, half_range: float) -> tuple[float, int]:
@@ -189,7 +194,8 @@ def make_design(panel: pd.DataFrame, train_dates: pd.DatetimeIndex, pred_dates=(
     return d
 
 
-PRIORS = dict(
+# Priors of the first prototype, before the prior predictive check.
+PRIORS_V0 = dict(
     alpha_g_sd=0.2,
     log_alpha_d_mu=np.log(0.1), log_alpha_d_mu_sd=0.5, log_alpha_d_sd_sd=0.5,
     a_sd=0.5,
@@ -198,6 +204,20 @@ PRIORS = dict(
     beta_sd=0.1,
     log_nu_mu=np.log(6.0), log_nu_mu_sd=0.75, log_nu_sd_sd=0.5,
 )
+
+
+# Priors tightened after the prior predictive check (model/ppc.py; report section "Prior
+# predictive check"). Each change is justified by where the observed statistic fell in the
+# prior predictive distribution under PRIORS, not by the posterior.
+TUNED_PRIORS = dict(
+    a_sd=0.25,  # item level spread: observed sd 0.65 was at the 1st percentile (prior added +-0.5)
+    alpha_g_sd=0.3,  # total trend change: observed +24% (item median) was at the 91st percentile
+    log_sigma_mu=np.log(0.1), log_sigma_mu_sd=0.5,  # weekly noise: observed central, but 10% of
+    log_sigma_sd_sd=0.3,  # prior datasets had median weekly noise above 33%
+)
+
+
+PRIORS = {**PRIORS_V0, **TUNED_PRIORS}  # the model's priors
 
 
 def stan_data(design: Design, obs: pd.DataFrame, pred: pd.DataFrame | None = None,

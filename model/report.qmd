@@ -55,10 +55,11 @@ def fmt(x, nd=2):
 
 - **The decomposition works on the real data.** The full fit (4 × 1000 + 1000 draws) has no divergences. The shared trend $g(t)$ and the latest-week predictions are converged (R-hat ≤ 1.004, ESS ≥ 800). One combination of the shared trend's basis coefficients still mixes slowly (max R-hat 1.02 over 2091 parameters).
 - **The CPI gate passes.** $g(t)$ tracks the CPI fresh fruits & vegetables index: level correlation 0.99, 12-month-change correlation 0.84, and +25% against +23% since Dec 2018.
-- **Forecasts.** Over 8 rolling origins and 45 items, the model clearly beats seasonal-naive. Its CRPS is lower by 0.02–0.04 log units at every horizon, about 5–7 standard errors. It is **not distinguishable from the no-pooling baseline** (differences within ±1.5 SE). Its 80% intervals cover only about 74%, so they are too narrow (U-shaped PIT). The rolling refits used shorter chains and are less well converged (R-hat up to 1.6 in coefficient space).
+- **Forecasts.** Over 8 rolling origins and 45 items, the model clearly beats seasonal-naive. Its CRPS is lower by 0.02–0.04 log units at every horizon, about 5–7 standard errors. It is **not distinguishable from the no-pooling baseline** (differences within ±1.5 SE). Its 80% intervals cover only about 73%, so they are too narrow (U-shaped PIT). Tightening the priors did not change this: it was 74% before. The rolling refits used shorter chains and are less well converged (R-hat up to 1.7 in coefficient space).
 - **Seasonality.** 30 of 45 items pass the pre-set "has a season" rule (posterior 5% quantile of half-range ≥ 2%). 16 have a large season (median half-range ≥ 8%), which is consistent with the earlier "12–16" estimate if that meant a season big enough to matter. The model-free check finds 23 at FDR 5%; 21 items are flagged by both.
 - **Cauliflower** has at most a small season (half-range 2.8%, 90% interval 1.3–4.2%) and is classed as no season. **Green cabbage** has a real one (7.5%, 5.8–9.1%): cheapest in early April, after the March St. Patrick's Day promotions, and dearest in mid-July.
-- **Not validated: SBC of the final program.** An earlier version of the program passed SBC, but the final, faster parameterisation fails to sample simulated data. See Validation §1.
+- **Prior predictive check and tuned priors.** The first priors put the observed spread of item price levels at the 1st percentile of prior simulations and the observed trend at the 91st, and they allowed implausibly noisy series. After tuning, every statistic except level spread (7th percentile, structurally one-sided) sits in the central 80%.
+- **SBC: partial pass.** With the tuned priors and a lengthscale prior matched to the basis, 22 of 25 ranked quantities pass. All dashboard components pass: trend, drift, seasonality, levels, noise and tails. The drift lengthscale $\ell_d$ and the drift-amplitude spread fail clearly (p < 0.001). The global season scale fails marginally (p = 0.024, coverage 0.88), which is about what 25 tests produce by chance. The cause is sampler geometry (centred drift block), not the priors.
 
 ## The model
 
@@ -325,32 +326,129 @@ for ax in axes.flat[len(show):]:
 fig.tight_layout()
 ```
 
-## Validation
+## Prior predictive check
 
-### 1. Simulation-based calibration: **not passed for the final program**
+The check asks whether the priors produce price series like the real ones. `ppc.py` simulates 300 full-size datasets from the priors: all 45 items, real report dates, real ads and missing-report pattern, using the same simulator as SBC. It compares per-item statistics with the observed prices:
 
-SBC was run twice, and only the first run is a valid pass.
+- **noise**: weekly noise, from the MAD of week-on-week log changes.
+- **season**: seasonal half-range of the month-of-year profile after removing a 52-week rolling median.
+- **trend**: total change between the first and last 52 weeks.
+- **tails**: share of week-on-week changes beyond 4 robust sds.
+- **level spread**: sd of item mean log prices.
 
-**First program version: passed.** That version was all non-centred, with sum-to-zero by mean-subtraction and an HSGP sized for lengthscales up to 8 years. The reduced problem was 8 items (Strawberries, Asparagus, Cauliflower, Green Cabbage, Broccoli Crowns, Bananas, Tomatoes, Lemons) on the last 4 years of real report dates, with real ads and missing-report pattern. Each refit used 2 chains × (500 + 500), thinned to 100 draws. There were 100 prior simulations and 50 zero-season simulations.
-
-- **Ranks:** all 25 ranked quantities were consistent with uniform. The smallest χ² p-value was 0.059 (ℓ_d).
-- **Coverage:** 90%-interval coverage was 0.81–0.93 (mean about 0.88).
-- **Sampling:** 29 of 100 prior fits and 21 of 50 zero-season fits had some divergent transitions; median max R-hat was 1.02.
-
-That run validated the model specification and the numpy simulator and reconstruction code (`common.forward`). But that program was far too slow on the real data: tree depth 10, and no draws after an hour.
-
-**Final program: sampling fails on simulated data.** The final program (centred, item-total trend coefficients, per-item whitening) samples the real data acceptably. On simulated data from the prior it does not:
-
-- **First full run:** all 150 simulations had max R-hat around 3. This run had a bug (the whitening was computed from the real prices rather than the simulated ones); its output is kept under `output/sbc/superseded/` and is not a valid SBC.
-- **After fixing the bug:** 16 probe simulations on the 4-year window, then 8 on the full 8-year window. Most chains still ran at tree depth 10 with between-chain R-hat around 3. That held even when the whitening was set from each simulation's true hyperparameters, which is allowed in SBC because it is a bijection and leaves the posterior unchanged.
-
-The final program's speed comes from parameterisation choices tuned to the real data's regime: strong data and lengthscales near 2 years. Draws from these priors often fall outside that regime. **Calibration of the final program is therefore unverified.** The posterior it targets is the same model as the first version up to the HSGP sizing and the form of the sum-to-zero prior, and equality of log densities between program versions was checked directly. Closing this needs either SBC with priors narrowed to the realistic regime, which would also be a change to the model, or a parameterisation robust across the prior.
+Each panel shows the cross-item median across simulated datasets. The target is to have observed values within the central ~80% of the prior predictive distribution, not at its edges. The priors were tuned from this check, not from the posterior.
 
 ```{python}
-#| label: sbc-probe
-pr = pd.read_parquet(OUT / "sbc" / "probe_final_program.parquet")
-pr[["sim", "divergences", "treedepth_mean", "rhat_max", "true:log_sigma_mu", "true:alpha_g", "true:ell_g",
-    "true:log_tau_s"]].round(2)
+#| label: fig-ppc
+#| fig-cap: "Prior predictive distribution of the cross-item median of each statistic (and of the level spread), under the first-prototype priors (gray) and the tuned priors (blue). Orange: observed. Axes are clipped to the 1–99% range of the first-prototype priors."
+ppc_v0 = pd.read_parquet(OUT / "ppc" / "ppc_current.parquet")
+ppc_t = pd.read_parquet(OUT / "ppc" / "ppc_tuned.parquet")
+t0 = pd.read_csv(OUT / "ppc" / "ppc_table_current.csv", index_col=0)
+panels = [("noise_med", "weekly noise, %"), ("season_med", "seasonal half-range, %"),
+          ("trend_med", "total trend change, %"), ("tails_med", "tail share, %"), ("level_sd", "level spread (sd of log level)")]
+fig, axes = plt.subplots(1, len(panels), figsize=(13, 2.4))
+for ax, (k, lab) in zip(axes, panels):
+    lo, hi = ppc_v0[k].quantile([0.01, 0.99])
+    bins = np.linspace(lo, hi, 30)
+    ax.hist(ppc_v0[k].clip(lo, hi), bins=bins, color=GRAY, alpha=0.5)
+    ax.hist(ppc_t[k].clip(lo, hi), bins=bins, color=BLUE, alpha=0.6)
+    ax.axvline(t0.loc[k, "observed"], color=ORANGE, lw=2)
+    ax.set_title(lab, fontsize=8)
+    ax.set_yticks([])
+fig.tight_layout()
+```
+
+```{python}
+#| label: ppc-table
+tt = pd.read_csv(OUT / "ppc" / "ppc_table_tuned.csv", index_col=0)
+comb = pd.DataFrame({"observed": t0["observed"], "first priors: obs. percentile": t0["obs_percentile"],
+                     "first priors: 10–90%": t0.apply(lambda r: f"{r.prior_q10:.2f} – {r.prior_q90:.2f}", axis=1),
+                     "tuned: obs. percentile": tt["obs_percentile"],
+                     "tuned: 10–90%": tt.apply(lambda r: f"{r.prior_q10:.2f} – {r.prior_q90:.2f}", axis=1)})
+comb.round(2)
+```
+
+**Prior changes and the evidence for each** (`common.TUNED_PRIORS`, `HSGPConfig`):
+
+- **Item level** $a_i \sim N(\bar y_i, 0.5) \to N(\bar y_i, 0.25)$. The observed level spread (sd 0.65) was at the 1st percentile, because the prior added ±0.5 of level noise on top of the real spread. It is now at about the 7th percentile. It can't be central, because the prior is centred on each item's observed mean and can only add spread. The data pin each level to about ±0.02.
+- **Trend amplitude** $\alpha_g \sim N^+(0, 0.2) \to N^+(0, 0.3)$. The observed item-median trend (+24%) was at the 91st percentile, since a zero-mean trend prior is symmetric. It is now at about the 81st.
+- **Noise** $\log\sigma$ location $N(\log 0.08, 1) \to N(\log 0.10, 0.5)$, and item spread $N^+(0, 0.5) \to N^+(0, 0.3)$. Observed noise was already central, but 10% of prior datasets had median weekly noise above 33% and 5% above 53%, which is implausible for national average ad prices. The observed value is now at about the 40th percentile.
+- **Lengthscales** $\ell \sim \text{lognormal}(\log 3, 0.5) \to \text{lognormal}(\log 2.3, 0.15)$, still truncated at the 2-year floor. This change comes from the basis design, not from the check. The HSGP basis ($c=2$, $m=7$) represents $\ell \le 2.5$ years accurately, but the old prior had a tail to 8 years. In SBC the posterior wandered there, where the centred high-frequency drift coefficients have prior sd around $10^{-5}$ and the step size collapsed: the Hessian showed curvature around $4\times10^7$ in whitened coordinates. The prior-predictive statistics barely move.
+- Seasonality (horseshoe), tails ($\nu$) and the ads effect were left unchanged: their statistics were already central.
+
+## Validation
+
+### 1. Simulation-based calibration: partial pass
+
+**Setup.** 8 items (Strawberries, Asparagus, Cauliflower, Green Cabbage, Broccoli Crowns, Bananas, Tomatoes, Lemons) on all real report dates, with their real ads and missing-report pattern. Each simulation draws every parameter from the (tuned) priors and simulates prices with the numpy forward model, which is the same code that rebuilds components from posterior draws. It then refits the final Stan program with 2 chains × (500 + 500), thinned to 100 draws. The per-item whitening is set from each simulation's true hyperparameters. It is a bijection, so this changes sampling efficiency only, not the posterior or the ranks. There were 100 prior simulations, plus 50 where items 3–8 have no season.
+
+```{python}
+#| label: sbc-setup
+#| output: asis
+sbc = pd.read_parquet(OUT / "sbc" / "sbc_results.parquet")
+sbs = pd.read_csv(OUT / "sbc" / "sbc_summary.csv")
+pri = sbc[sbc.scenario == "prior"]
+zs = sbc[sbc.scenario == "zero_season"]
+nfail = int((sbs.p < 0.05).sum())
+print(f"**Result.** {len(sbs) - nfail} of {len(sbs)} ranked quantities are consistent with uniform ranks "
+      f"(χ² p ≥ 0.05): {', '.join(sbs.loc[sbs.p < 0.05, 'quantity'])} are not. "
+      f"90%-interval coverage ranges from {sbs.cover90.min():.2f} to {sbs.cover90.max():.2f} "
+      f"(mean {sbs.cover90.mean():.2f}): intervals are somewhat too narrow. "
+      f"Sampling is imperfect: {int((sbc.divergences > 0).sum())} of {len(sbc)} fits had divergent transitions "
+      f"(median {sbc.divergences.median():.0f} per fit), and the median max R-hat over all parameters was {sbc.rhat_max.median():.3f}.")
+```
+
+Every component the dashboard uses passes the rank test: the shared trend $g$, item drift $d_i$, seasonality $s_i$, seasonal amplitude, levels, noise and tails. Their coverage is 0.78–0.90.
+
+The clear failures are the drift hyperparameters. The global horseshoe scale $\log\tau_s$ is marginal (p = 0.024, mean rank 0.52, coverage 0.88); one of 25 tests at p < 0.05 is expected by chance. $\ell_d$ is overestimated: mean rank 0.32, posterior medians up to 5 years against true values ≤ 3.4. The spread of drift amplitudes is underestimated.
+
+**This is geometry, not the priors.** The $\ell_d$ bias is concentrated in fits with many divergences: mean rank 0.23 and coverage 0.61, against 0.40 and 0.78 in fits with few. Chains drift to large $\ell_d$, where the *centred* high-frequency drift coefficients have a tiny prior scale, and they get stuck. The amplitude spread is an 8-group centred hierarchy, the classic funnel.
+
+The fix would be a non-centred drift block, at least for the high-frequency coefficients and the amplitudes. On the real data that was much slower, so it needs a mixed parameterisation and wasn't attempted.
+
+How the SBC got here:
+
+- **First run (original priors): failed.** Every fit had R-hat ≈ 3. The Hessian showed curvature around $4\times10^7$ in high-frequency drift coefficients at large $\ell$. Narrowing the lengthscale prior to the range the basis represents fixed the step-size collapse.
+- **Earlier all-non-centred program: passed.** All 25 quantities had p ≥ 0.059, and coverage was 0.81–0.93. But that program could not sample the real data.
+
+```{python}
+#| label: sbc-table
+sbs.round(3)
+```
+
+```{python}
+#| label: fig-sbc
+#| fig-cap: "SBC rank histograms (10 bins); the gray band is the 99% range for a uniform histogram with 100 simulations."
+from scipy import stats
+names = sbs["quantity"].tolist()
+ncol = 5
+fig, axes = plt.subplots(int(np.ceil(len(names) / ncol)), ncol, figsize=(12, 1.6 * np.ceil(len(names) / ncol)))
+lo, hi = stats.binom.ppf([0.005, 0.995], len(pri), 0.1)
+for ax, nm in zip(axes.flat, names):
+    ax.axhspan(lo, hi, color=GRAY, alpha=0.2, lw=0)
+    ax.hist(pri[f"rank:{nm}"].dropna(), bins=10, range=(0, 101), color=BLUE)
+    ax.set_title(nm, fontsize=8)
+    ax.set_yticks([])
+    ax.set_xticks([])
+for ax in axes.flat[len(names):]:
+    ax.set_visible(False)
+fig.tight_layout()
+```
+
+**Zero-season scenario.** Items 3–8 have seasonal coefficients of exactly 0; items 1–2 keep prior-drawn seasons. The table gives the seasonal sd over the year (log scale) and the share of simulations in which the pre-set rule ("5% quantile of half-range ≥ 2%") calls a season.
+
+```{python}
+#| label: sbc-zero
+rows = []
+for k in range(1, 9):
+    tru, q05 = zs[f"ssd_true[{k}]"], zs[f"ssd_q05[{k}]"]
+    # half-range rule on the sd scale: a sinusoid with half-range h% has sd ~ h / (100 sqrt 2)
+    called = (q05 * np.sqrt(2) * 100 >= 2.0).mean()
+    rows.append(dict(item=k, truth="zero" if k > 2 else "prior draw", true_sd_median=tru.median(),
+                     posterior_median_sd=zs[f"ssd_med[{k}]"].median(),
+                     covered_90=float(((q05 <= tru) & (tru <= zs[f"ssd_q95[{k}]"])).mean()),
+                     share_called_seasonal=called))
+pd.DataFrame(rows).round(4)
 ```
 
 ### 2–3. Rolling-origin forecasts against two baselines
@@ -456,18 +554,18 @@ if ci_path.exists():
 **Timing.**
 
 - The `full` row's wall time (about 28 min) was measured while 24 other cores ran SBC. The `last_week_full` row is the same full fit on an idle machine: **12.4 min on 4 cores**.
-- Cold-started fits spend most of their time in early warmup at tree depth 10. A cold "short" fit (300 warmup + 250 draws) therefore still takes 9.6 min, and it is not converged (R-hat 1.57, ESS 7).
+- Cold-started fits spend most of their time in early warmup at tree depth 10. A cold "short" fit (300 warmup + 250 draws) therefore still takes 9.6 min, and it is not converged (R-hat 1.46, ESS 8).
 - **Pathfinder** takes 33 s but is far off: percentiles differ by up to 54 points.
-- **Warm starts** reuse last week's final draw per chain as inits, plus its step size and diagonal metric. They give 1000 draws in **74 s with no adaptation**, or 202 s with 150 adaptation iterations. Their expected prices, bands and percentiles agree with the full fit at the noise floor: mean percentile difference 1.4 points against 1.0 for the noise floor; mean expected-price difference 0.1%.
+- **Warm starts** reuse last week's final draw per chain as inits, plus its step size and diagonal metric. They give 1000 draws in **74 s with no adaptation**, or 125 s with 150 adaptation iterations (re-timed with the tuned priors; previously 74 s and 202 s). Their expected prices, bands and percentiles agree with the full fit at the noise floor: mean percentile difference 1.1 points against 0.9 for the noise floor; mean expected-price difference 0.1%.
 
 **Recommended CI strategy.**
 
 1. Cache last week's fit as a build artifact: the final draw of each chain, the step sizes and the diagonal metric (a few hundred kB), plus the compiled model.
 2. Each week, run the warm start with no adaptation: 4 chains × 250 draws, about 75 s on 4 cores here, perhaps 2–3 min on a 4-vCPU GitHub runner.
-3. Guard it. If there are any divergences, or R-hat on the latest-week expected prices exceeds 1.05, fall back to a full refit: about 12 min here, perhaps 20–25 min on a runner, still well inside Actions limits.
+3. Guard it. If there are any divergences, or R-hat on the latest-week expected prices exceeds 1.05, fall back to a full refit: about 13 min here, perhaps 20–25 min on a runner, still well inside Actions limits.
 4. Run a scheduled full refit every 4–8 weeks to refresh the adaptation. This also covers the HSGP domain, which is fixed for the year in the warm-start test.
 
-Caveats: this was measured for one week only. Chaining warm starts over many weeks without re-adaptation is untested, and the coefficient-level R-hat of the warm start (1.19) is no better than the full fit's slow direction.
+Caveats: this was measured for one week only. Chaining warm starts over many weeks without re-adaptation is untested, and the coefficient-level R-hat of the warm start (1.20) is no better than the full fit's slow direction.
 
 ## Deviations from the agreed spec, and open problems
 
@@ -480,7 +578,8 @@ Caveats: this was measured for one week only. Chaining warm starts over many wee
 5. **$\beta$ is a single global coefficient**, not per item.
 6. **Rolling origin**: refits use 4 chains × (500 + 500) draws rather than 1000 + 1000. The August 2025 origin moved to October, because August sits inside the 70-day archive gap (2025-07-18 → 2025-09-26). Ads at forecast dates are unknown, so the forecasts use the item's last observed ads.
 7. **Dashboard band** for the latest report is in-sample: the latest week is in the fit.
-8. **Horseshoe settings**: global scale $\tau \sim C^+(0, 0.01)$, slab scale 0.3, slab df 4. "Has a season" uses a pre-set threshold (posterior 5% quantile of half-range ≥ 2%), because the horseshoe never yields exact zeros.
+8. **Priors tuned after a prior predictive check** (see that section): item level sd 0.5 → 0.25, trend amplitude sd 0.2 → 0.3, noise prior narrowed, and lengthscale prior lognormal(log 2.3, 0.15) matched to what the basis represents, with the 2-year floor unchanged.
+9. **Horseshoe settings**: global scale $\tau \sim C^+(0, 0.01)$, slab scale 0.3, slab df 4. "Has a season" uses a pre-set threshold (posterior 5% quantile of half-range ≥ 2%), because the horseshoe never yields exact zeros.
 
 **Open problems.**
 
@@ -489,4 +588,4 @@ Caveats: this was measured for one week only. Chaining warm starts over many wee
 - **Slow mixing in one shared direction.** A combination of the shared trend's even-shaped basis coefficients ($b_{g,1}, b_{g,3}, b_{g,5}$) still mixes slowly: max R-hat 1.02, bulk ESS about 150 from 4000 draws. Its effect on $g(t)$ and on the predictions is negligible (R-hat ≤ 1.004), but it doesn't meet a strict R-hat < 1.01 on every coefficient.
 - **Off-season extrapolation.** For items with no ads in part of the year (cherries, watermelon), the Seasonal Profile in those months is extrapolated by the Fourier terms and should not be shown.
 - **Anomalies cluster around holidays** (sweet potatoes at Thanksgiving, cabbage in March). With $K=4$ harmonics these partly leak into $s_i$. Holiday terms are the v1 question in the ticket.
-- **Prior predictive checks** were not run as a separate step. The SBC simulations are prior-predictive draws, so summarising their simulated price paths (ranges of seasonal swing, trend change and weekly noise) against the real data would be a cheap addition.
+- **Drift hyperparameters fail SBC** ($\ell_d$, drift-amplitude spread) because of the centred drift block's geometry. A mixed parameterisation (non-centred high-frequency coefficients and amplitudes) is the next thing to try.
