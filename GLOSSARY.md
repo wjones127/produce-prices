@@ -13,7 +13,7 @@ One specific store listing (a SKU) that is pinned to a **Produce Item**. A Produ
 _Avoid_: Item, listing
 
 **Pricing Unit**:
-The single unit a **Produce Item** is shown in, such as per pound or each. Every **Price Observation** for the item must be expressed in it before prices are compared.
+The single unit a **Produce Item** is shown in, such as per pound or each: the unit Portland stores most often advertise it in. Every **Price Observation** for the item must be expressed in it before prices are compared.
 _Avoid_: Size, package
 
 ## Sources
@@ -40,24 +40,20 @@ _Avoid_: Shelf price, card price, list price
 The area whose grocery ads a price summarizes. The dashboard uses the nation (the contiguous U.S.); the U.S. Northwest is a narrower Region it may add later.
 _Avoid_: Market, area, local
 
-**Typical Price**:
-The middle price of a **Produce Item** across all seasons of its price history: half its prices are above it and half below.
-_Avoid_: Average price, baseline
+**Expected Price**:
+What a **Produce Item** would usually cost in this week's ads, given both the general price level now and the time of year.
+_Avoid_: Typical price, average price, baseline, seasonal norm
+
+**Expected Range**:
+The span around the **Expected Price** that holds this week's **Current Price** four times in five. A price outside it is unusually low or high for the season.
+_Avoid_: Price range, min/max, confidence interval
 
 **Relative Price**:
-The **Current Price** divided by the **Typical Price**. Above 1 means more expensive than usual. The dashboard sorts by it.
-_Avoid_: Price index, score
-
-**Price Range**:
-The usual span of prices for a **Produce Item** across its history, leaving out the rarest highs and lows, with the **Current Price** placed within it.
-_Avoid_: Min/max
+Where the **Current Price** falls among the prices expected for this week, as a percentile: 10 means cheaper than nine in ten usual weeks at this time of year. The dashboard sorts by it.
+_Avoid_: Price index, score, ratio
 
 ## Seasonality
 
 **Seasonal Profile**:
-The typical price of a **Produce Item** across the year, built from several years of history. Shown as the sparkline.
-_Avoid_: Trend, history line
-
-**Seasonal Norm**:
-The value of the **Seasonal Profile** for the current week: what a **Produce Item** usually costs at this time of year.
-_Avoid_: Seasonal average, expected price
+The **Expected Price** of a **Produce Item** across the year at today's general price level, so it shows when the item is usually cheaper or dearer than now. Shown as the sparkline. Some items have none: their price does not follow the calendar.
+_Avoid_: Trend, history line, seasonal norm

@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block style %}
+.controls { display: flex; gap: .75rem; align-items: center; margin: .5rem 0 .75rem; flex-wrap: wrap; }
+.controls[hidden] { display: none; }
+.controls input { flex: 1 1 12rem; font: inherit; padding: .45rem .6rem; border: 1px solid var(--rule);
+  border-radius: 6px; background: var(--bg); color: var(--ink); }
+.controls button { font: inherit; font-size: .9rem; padding: .4rem .7rem; border: 1px solid var(--rule);
+  border-radius: 6px; background: var(--surface); color: var(--ink); cursor: pointer; }
+.key { display: flex; gap: 1rem; flex-wrap: wrap; color: var(--ink-2); font-size: .8rem; margin-bottom: .5rem; }
+.key i { display: inline-block; vertical-align: middle; margin-right: .3rem; }
+.key .k-line { width: 16px; height: 2px; background: var(--line); }
+.key .k-band { width: 6px; height: 12px; border-radius: 3px; background: var(--band); opacity: .45; }
+.key .k-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dot); }
+ol { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; }
+li { display: grid; grid-template-columns: 1fr 10rem; gap: .2rem 1rem; align-items: center;
+  padding: .65rem 0; border-top: 1px solid var(--rule); }
+li[hidden] { display: none; }
+.name { font-weight: 600; }
+.unit { color: var(--ink-2); font-weight: 400; }
+.price { font-variant-numeric: tabular-nums; }
+.range { color: var(--ink-2); font-size: .9rem; font-variant-numeric: tabular-nums; }
+.tag { font-size: .85rem; }
+.tag.low { color: var(--low); } .tag.high { color: var(--high); }
+.tag.missing, .tag.normal { color: var(--ink-2); }
+.viz { grid-row: 1 / span 3; grid-column: 2; }
+.spark { width: 10rem; height: 2.5rem; display: block; overflow: visible; }
+.spark .prof { fill: none; stroke: var(--line); stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.spark .now { stroke: var(--now); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.spark .band { fill: var(--band); opacity: .45; }
+.spark .cur { fill: var(--dot); stroke: var(--bg); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.spark .hit { fill: transparent; }
+.axis { display: flex; justify-content: space-between; color: var(--ink-2); font-size: .7rem; padding: 0 .25rem; }
+.flat { color: var(--ink-2); font-size: .75rem; text-align: center; }
+.none { color: var(--ink-2); padding: 1rem 0; }
+@media (max-width: 30rem) { li { grid-template-columns: 1fr 8rem; } .spark { width: 8rem; } }
+{% endblock %}
+
+{% block body %}
+<h1>Is produce cheap right now?</h1>
+<p class="meta">National grocery-ad prices for the week of <strong>{{ report.strftime("%b %-d, %Y") }}</strong>,
+compared with what each item usually costs at this time of year. These are advertised sale prices; shelf prices usually run higher.</p>
+{% if stale %}
+<p class="stale">The newest USDA report is {{ age_days }} days old. USDA may have skipped a week; prices below may be out of date.</p>
+{% endif %}
+
+<div class="controls" id="controls" hidden>
+  <input type="search" id="q" placeholder="Search produce…" aria-label="Search produce" autocomplete="off">
+  <button type="button" id="sort" aria-pressed="false">Sort A–Z</button>
+</div>
+
+<div class="key" aria-hidden="true">
+  <span><i class="k-line"></i>Usual price across the year</span>
+  <span><i class="k-band"></i>Expected this week</span>
+  <span><i class="k-dot"></i>This week's ad price</span>
+</div>
+
+<ol id="items">
+{% for r in rows %}
+<li data-name="{{ r.item|lower }} {{ r.unit|lower }}" data-rank="{{ r.rank }}">
+  <div><span class="name">{{ r.name }}</span> <span class="unit">{{ r.unit }}</span></div>
+  <div class="price">
+    {% if r.current is not none %}<strong>{{ r.current|money }}</strong> this week{% else %}No ads this week{% endif %}
+    {% if r.label != "missing" %}· <span class="tag {{ r.label }}">{{ r.label_text }}</span>{% endif %}
+  </div>
+  <div class="range">Usually {{ r.band_lo|money }}–{{ r.band_hi|money }} now</div>
+  <div class="viz">
+    {{ r.spark|safe }}
+    {% if r.has_season %}<div class="axis"><span>Jan</span><span>Jul</span><span>Dec</span></div>
+    {% else %}<div class="flat">No seasonal pattern</div>{% endif %}
+  </div>
+</li>
+{% endfor %}
+</ol>
+<p class="none" id="none" hidden>No produce matches.</p>
+{% endblock %}
+
+{% block script %}<script src="search.js" defer></script>{% endblock %}

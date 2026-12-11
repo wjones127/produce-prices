@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}About · Produce prices{% endblock %}
+{% block style %}
+h2 { font-size: 1.1rem; margin: 1.75rem 0 .4rem; }
+p, li { max-width: 40rem; }
+ul { padding-left: 1.2rem; }
+li { margin: .3rem 0; }
+cite { font-style: normal; }
+{% endblock %}
+
+{% block body %}
+<p><a href="index.html">← Back to prices</a></p>
+<h1>About the data and method</h1>
+
+<h2>What this page answers</h2>
+<p>For each kind of fresh produce, it shows:</p>
+<ul>
+  <li>this week's advertised price;</li>
+  <li>what that item usually costs at this time of year;</li>
+  <li>how its price usually moves across the year.</li>
+</ul>
+<p>Use it to check a price you see in a store. Is it high for now? Is the item just out of season, so you'd do better waiting?</p>
+
+<h2>Where the prices come from</h2>
+<p>All prices come from one source:
+<cite>U.S. Department of Agriculture, Agricultural Marketing Service, Specialty Crops Market News.
+<em>National Retail Report – Specialty Crops</em> (weekly).</cite>
+<a href="https://www.ams.usda.gov/market-news/retail">ams.usda.gov/market-news/retail</a>.</p>
+<p>Each week USDA reads the printed and online ads of a few hundred grocery chains, covering tens of thousands of stores. For each item it reports how many stores advertised it and the store-weighted average advertised price.</p>
+<ul>
+  <li>This site uses the national figures, for conventional (not organic) produce.</li>
+  <li>The history starts in December 2018.</li>
+  <li>The price for the latest week is USDA's published average, unchanged.</li>
+  <li>Each item is shown in the unit Portland, Oregon stores most often advertise it in. For example, cauliflower is shown per pound, not per head.</li>
+</ul>
+<p>This site is not affiliated with or endorsed by USDA.</p>
+
+<h2>How "usual" is worked out</h2>
+<p>A statistical model splits each item's weekly price into four parts:</p>
+<ul>
+  <li><strong>General price level.</strong> One slow trend shared by all produce, which captures inflation. It tracks the Consumer Price Index for fresh fruits and vegetables closely.</li>
+  <li><strong>The item's own drift.</strong> A slow departure from that shared trend, for example after a bad harvest year.</li>
+  <li><strong>Season.</strong> A repeating yearly pattern. The model starts from the assumption that an item has no seasonal pattern and keeps one only when the data show it clearly. Items without one are marked "No seasonal pattern".</li>
+  <li><strong>Week-to-week noise.</strong> Sale prices jump around. The model allows for occasional very large jumps and for more noise in weeks when few stores advertise the item.</li>
+</ul>
+<p>The <em>expected range</em> is where the model expects this week's price to fall four times out of five, given today's price level and the time of year.</p>
+<ul>
+  <li>A price below the range is marked low for the season, and a price above it high.</li>
+  <li>The list is sorted by where this week's price falls within the range of usual prices, cheapest first.</li>
+</ul>
+<p>The line in each row is the item's usual price across the calendar year at today's price level. The gray mark shows today's date.</p>
+<p>The model is a Bayesian hierarchical model fitted in Stan. The trends are Gaussian processes, the season is a sum of yearly sine waves with shrinkage toward zero, and the noise is Student-t. The code and the model's checks are open source.</p>
+
+<h2>Limitations</h2>
+<ul>
+  <li><strong>These are sale prices, not shelf prices.</strong> Stores advertise their deals, so ad prices run below everyday shelf prices: about 10–20% for the few items we could check.</li>
+  <li><strong>National, not local.</strong> Prices near you may be higher or lower across the board. The page is most useful for comparing the time of year and whether a price is unusual, not the exact dollar amount.</li>
+  <li><strong>Out-of-season gaps.</strong> Some items are rarely advertised out of season (cherries in winter, for example). The usual price for those months is a guess from neighbouring months, not a measurement.</li>
+  <li><strong>Holidays.</strong> Big holiday promotions, such as sweet potatoes at Thanksgiving or cabbage around St. Patrick's Day, are partly absorbed into the seasonal pattern.</li>
+  <li><strong>Missing weeks.</strong> USDA occasionally skips a week, for example during the 2025 government shutdown. The page says when the newest report is old.</li>
+  <li><strong>The ranges are a little too narrow.</strong> When checked against past weeks, the expected range caught the real price about 73% of the time instead of 80%. Treat "low" and "high" as hints, not verdicts.</li>
+</ul>
+{% endblock %}

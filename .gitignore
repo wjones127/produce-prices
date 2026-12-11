@@ -22,3 +22,4 @@ data/usda_rejects.txt
 
 # Rendered notebook
 analysis.html
+_site/

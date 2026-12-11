@@ -3,8 +3,8 @@ Green Cabbage,Vegetables,National,Cabbage,Round Green Type,per lb
 Green Cabbage,Vegetables,Northwest,Cabbage,Round Green Type,per lb
 Red Cabbage,Vegetables,National,Cabbage,Red Type,per lb
 Red Cabbage,Vegetables,Northwest,Cabbage,Red Type,per lb
-Cauliflower,Vegetables,National,Cauliflower,,each
-Cauliflower,Vegetables,Northwest,Cauliflower,,each
+Cauliflower,Vegetables,National,Cauliflower,,per lb
+Cauliflower,Vegetables,Northwest,Cauliflower,,per lb
 Broccoli Crowns,Vegetables,National,Broccoli,Crown Cut,per lb
 Broccoli Crowns,Vegetables,Northwest,Broccoli,Crown Cut,per lb
 Brussels Sprouts,Vegetables,National,Brussels Sprouts,,per lb
@@ -17,8 +17,8 @@ Butternut Squash,Vegetables,National,Squash,Butternut,per lb
 Butternut Squash,Vegetables,Northwest,Squash,Butternut,per lb
 Sweet Potatoes,Vegetables,National,Sweet Potatoes,,per lb
 Sweet Potatoes,Vegetables,Northwest,Sweet Potatoes,,per lb
-Carrots,Vegetables,National,Carrots,,per lb
-Carrots,Vegetables,Northwest,Carrots,,per lb
+Carrots,Vegetables,National,Carrots,,2 lb bag
+Carrots,Vegetables,Northwest,Carrots,,2 lb bag
 Celery,Vegetables,National,Celery,,each
 Celery,Vegetables,Northwest,Celery,,each
 Green Beans,Vegetables,National,Beans,Round Green Type,per lb
@@ -39,8 +39,8 @@ Tomatoes,Vegetables,National,Tomatoes,,per lb
 Tomatoes,Vegetables,Northwest,Tomatoes,,per lb
 Green Bell Peppers,Vegetables,National,"Peppers, Bell Type",Green,each
 Green Bell Peppers,Vegetables,Northwest,Peppers (Bell,Green,each
-Red Bell Peppers,Vegetables,National,"Peppers, Bell Type",Red,per lb
-Red Bell Peppers,Vegetables,Northwest,Peppers (Bell,Red,per lb
+Red Bell Peppers,Vegetables,National,"Peppers, Bell Type",Red,each
+Red Bell Peppers,Vegetables,Northwest,Peppers (Bell,Red,each
 Iceberg Lettuce,Vegetables,National,"Lettuce, Iceberg",,each
 Iceberg Lettuce,Vegetables,Northwest,Lettuce,Iceberg,each
 Yellow Onions,Onions And Potatoes,National,"Onions, Dry",Yellow,per lb
@@ -90,5 +90,5 @@ Honeydew,Fruit,Northwest,Honeydews,,each
 Watermelon,Fruit,National,Watermelons,Red Flesh Seedless Type,each
 Watermelon,Fruit,Northwest,Watermelons,Red Flesh Seedless Type,each
 Green Bell Peppers,Vegetables,National,Peppers (Bell Type),Green,each
-Red Bell Peppers,Vegetables,National,Peppers (Bell Type),Red,per lb
+Red Bell Peppers,Vegetables,National,Peppers (Bell Type),Red,each
 Iceberg Lettuce,Vegetables,National,Lettuce,Iceberg,each

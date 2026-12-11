@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Produce prices{% endblock %}</title>
+<meta name="description" content="Is produce cheap or expensive right now, for the time of year? Weekly, from USDA grocery-ad data.">
+<style>
+:root {
+  --bg: #ffffff; --surface: #f6f6f4; --ink: #1d1d1b; --ink-2: #5c5c58; --rule: #e2e2de;
+  --line: #257de0; --band: #257de0; --dot: #f47230; --now: #b8b8b2;
+  --low: #1f7a3d; --high: #b3401d;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161615; --surface: #20201e; --ink: #ecece8; --ink-2: #a6a6a0; --rule: #33332f;
+    --line: #5aa2f0; --band: #5aa2f0; --dot: #ff8a4c; --now: #55554f;
+    --low: #5cc27f; --high: #ff8a66;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink);
+  font: 16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 46rem; margin: 0 auto; padding: 1rem; }
+a { color: var(--line); }
+h1 { font-size: 1.4rem; margin: .5rem 0 .25rem; }
+.meta { color: var(--ink-2); font-size: .9rem; margin: 0 0 .75rem; }
+.stale { background: var(--surface); border-left: 4px solid var(--high); padding: .5rem .75rem; margin: .5rem 0; }
+footer { color: var(--ink-2); font-size: .85rem; margin: 2rem 0 1rem; }
+{% block style %}{% endblock %}
+</style>
+</head>
+<body>
+<main>
+{% block body %}{% endblock %}
+<footer>
+  Prices are advertised sale prices from the
+  <a href="https://www.ams.usda.gov/market-news/retail">USDA AMS National Retail Report – Specialty Crops</a>.
+  Built {{ built.isoformat() }}. <a href="about.html">About the data and method</a>.
+</footer>
+</main>
+{% block script %}{% endblock %}
+</body>
+</html>
