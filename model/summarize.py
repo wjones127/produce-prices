@@ -40,14 +40,15 @@ def load_fit(tag="full"):
     return cmdstanpy.from_csv(files)
 
 
-def main(tag="full"):
+def main(tag="full", frozen=None, fit=None):
+    """Summaries of a fit (default: the cached fit `tag`). `frozen` must match its design."""
     SUM.mkdir(parents=True, exist_ok=True)
     panel = C.load_panel()
     dates = C.report_dates()
     items = list(panel["item"].cat.categories)
     pred = latest_pred_rows(panel, dates[-1], items)
-    design = C.make_design(panel, dates)
-    fit = load_fit(tag)
+    design = C.make_design(panel, dates, frozen=frozen)
+    fit = fit or load_fit(tag)
     draws = C.stan_draws(fit)
     comp = C.forward(draws, design)
     sig, nu = C.item_params(draws)

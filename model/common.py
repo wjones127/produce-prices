@@ -166,8 +166,19 @@ class Design:
         return fourier_basis(pd.DatetimeIndex(dates), self.K) - self.four_mean
 
 
+# Design fields estimated from the data. Freezing them (with the whitening) between full refits
+# keeps every Stan parameter's meaning fixed, so last week's draws are valid starting points.
+FROZEN_FIELDS = ("t0", "mid_years", "L", "c", "m", "four_mean", "lads_mean", "ybar")
+
+
+def freeze_design(design: "Design") -> dict:
+    return {k: getattr(design, k) for k in FROZEN_FIELDS}
+
+
 def make_design(panel: pd.DataFrame, train_dates: pd.DatetimeIndex, pred_dates=(),
-                K: int = 4, hs: HSGPConfig | None = None, items: list[str] | None = None) -> Design:
+                K: int = 4, hs: HSGPConfig | None = None, items: list[str] | None = None,
+                frozen: dict | None = None) -> Design:
+    """Basis and centring for a fit. `frozen` (from freeze_design) pins the data-derived fields."""
     hs = hs or HSGPConfig()
     items = items or list(panel["item"].cat.categories)
     train_dates = pd.DatetimeIndex(sorted(train_dates))
@@ -188,8 +199,11 @@ def make_design(panel: pd.DataFrame, train_dates: pd.DatetimeIndex, pred_dates=(
         lads_mean=tr.groupby("item", observed=False)["log_ads"].mean().reindex(items).fillna(0).to_numpy(),
         ybar=tr.groupby("item", observed=False)["y"].mean().reindex(items).to_numpy(),
     )
+    if frozen is not None:
+        for k in FROZEN_FIELDS:
+            setattr(d, k, frozen[k])
     d.phi = d.phi_at(dates)
-    _, d.sqrt_lam = hsgp_basis(np.zeros(1), L, m)
+    _, d.sqrt_lam = hsgp_basis(np.zeros(1), d.L, d.m)
     d.four = d.four_at(dates)
     return d
 
@@ -221,8 +235,12 @@ PRIORS = {**PRIORS_V0, **TUNED_PRIORS}  # the model's priors
 
 
 def stan_data(design: Design, obs: pd.DataFrame, pred: pd.DataFrame | None = None,
-              priors: dict | None = None, season_centred: bool = False) -> dict:
-    """obs: rows with item, report_date, y, log_ads. pred: rows with item, report_date, log_ads."""
+              priors: dict | None = None, season_centred: bool = False,
+              whiten: dict | None = None) -> dict:
+    """obs: rows with item, report_date, y, log_ads. pred: rows with item, report_date, log_ads.
+
+    `whiten` reuses a stored whitening (CEN, LCOV) so that parameters keep their meaning from one
+    week to the next; by default it is computed from `obs`."""
     pr = {**PRIORS, **(priors or {})}
     T = len(design.dates)
     I = len(design.items)
@@ -246,7 +264,7 @@ def stan_data(design: Design, obs: pd.DataFrame, pred: pd.DataFrame | None = Non
         PHI=design.phi, sqrt_lambda=design.sqrt_lam, FOUR=design.four, harm_scale=design.harm_scale,
         ybar=design.ybar, ell_floor=HSGPConfig().ell_floor,
         ell_mu=np.log(HSGPConfig().ell_prior_median), ell_sd=HSGPConfig().ell_prior_sdlog,
-        **whitening(design, ii, tt, obs["y"].to_numpy(), pr),
+        **(whiten or whitening(design, ii, tt, obs["y"].to_numpy(), pr)),
         Np=len(pi), item_p=pi, tt_p=pt, lads_p=pl,
         prior_only=0, season_centred=int(season_centred),
         **{"pr_" + k: float(v) for k, v in pr.items()},

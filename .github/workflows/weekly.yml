@@ -1,0 +1,135 @@
+name: Weekly update
+
+on:
+  schedule:
+    - cron: "0 16 * * 6" # Saturday 8am PST / 9am PDT, the day after the report date
+    - cron: "0 16 * * 1" # Monday re-check for late reports
+  workflow_dispatch:
+    inputs:
+      full_refit:
+        description: "Run a full model refit instead of the warm start"
+        type: boolean
+        default: false
+      force:
+        description: "Rebuild and deploy even if there is no new report"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write # push the data branch
+  issues: write # report failures
+
+concurrency:
+  group: weekly-update
+  cancel-in-progress: false
+
+env:
+  CMDSTAN_VERSION: "2.40.0"
+  UV_NO_SYNC: "1" # keep the environment from `uv sync` below; don't pull in the dev group
+  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }} # empty until set up; deploy is skipped
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check out the data branch
+        uses: actions/checkout@v4
+        with:
+          ref: data
+          path: datastore
+
+      - name: Install pdftotext
+        run: sudo apt-get update -q && sudo apt-get install -y -q poppler-utils
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Install Python dependencies
+        run: uv sync --no-dev --group model
+
+      - name: Fetch new USDA reports
+        id: usda
+        run: |
+          cp datastore/usda_observations.parquet data/usda_observations.parquet
+          uv run python src/update_usda.py
+          cp data/usda_observations.parquet datastore/usda_observations.parquet
+
+      - name: Decide whether to rebuild
+        id: go
+        run: |
+          if [ "${{ steps.usda.outputs.new }}" = "true" ] || [ "${{ inputs.force }}" = "true" ] || [ "${{ inputs.full_refit }}" = "true" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No new report; leaving the site as it is."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Restore CmdStan
+        if: steps.go.outputs.run == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cmdstan
+          key: cmdstan-${{ env.CMDSTAN_VERSION }}-${{ runner.os }}
+
+      - name: Install CmdStan
+        if: steps.go.outputs.run == 'true'
+        run: |
+          if [ ! -d ~/.cmdstan/cmdstan-$CMDSTAN_VERSION ]; then
+            uv run --group model python -m cmdstanpy.install_cmdstan --version "$CMDSTAN_VERSION" --cores 4
+          fi
+
+      - name: Restore compiled model
+        if: steps.go.outputs.run == 'true'
+        uses: actions/cache@v4
+        with:
+          path: model/decomp
+          key: decomp-${{ env.CMDSTAN_VERSION }}-${{ hashFiles('model/decomp.stan') }}
+
+      - name: Update the model
+        if: steps.go.outputs.run == 'true'
+        run: |
+          uv run --group model python model/weekly.py --state datastore ${{ inputs.full_refit && '--full' || '' }}
+          cat model/output/diag_weekly.json
+
+      - name: Build the site
+        if: steps.go.outputs.run == 'true'
+        run: uv run python site/build.py
+
+      - uses: actions/upload-artifact@v4
+        if: steps.go.outputs.run == 'true'
+        with:
+          name: site
+          path: _site
+
+      - name: Deploy to Cloudflare Pages
+        if: steps.go.outputs.run == 'true' && env.CLOUDFLARE_API_TOKEN != ''
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy _site --project-name=produce-prices --branch=main
+
+      - name: Save data and model state
+        if: steps.go.outputs.run == 'true'
+        working-directory: datastore
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add usda_observations.parquet model_state.npz model_state.json
+          git diff --cached --quiet || git commit -m "Data and model state for the ${{ steps.usda.outputs.latest }} report"
+          git push origin HEAD:data
+
+      - name: Report failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="Weekly update failed"
+          body="Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}. The site and the data branch were left as they were."
+          if gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number' | grep -q .; then
+            gh issue comment "$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number')" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi

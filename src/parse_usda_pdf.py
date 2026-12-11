@@ -35,8 +35,8 @@ NATIONAL_PAIR = re.compile(rf"(?P<ads>[\d,]+)\s+(?P<avg>{NUM})")
 PAGE_FURNITURE = re.compile(r"Page \d+ of \d+|National Retail Report|Specialty Crops|^\s*(Friday|Thursday|Monday|Tuesday|Wednesday),")
 
 
-def to_text(pdf: Path) -> str:
-    txt = TXT_DIR / (pdf.stem + ".txt")
+def to_text(pdf: Path, txt_dir: Path = TXT_DIR) -> str:
+    txt = txt_dir / (pdf.stem + ".txt")
     if not txt.exists():
         subprocess.run(["pdftotext", "-layout", str(pdf), str(txt)], check=True)
     return txt.read_text(errors="replace")
@@ -156,6 +156,13 @@ def parse_report(text: str, report_date: str) -> tuple[list[dict], list[str]]:
     return rows, rejects
 
 
+def to_frame(rows: list[dict]) -> pd.DataFrame:
+    df = pd.DataFrame(rows)
+    df["report_date"] = pd.to_datetime(df["report_date"])
+    df["variety"] = df["variety"].str.title()  # wrapped lines are appended after per-row casing
+    return df
+
+
 def main() -> None:
     TXT_DIR.mkdir(parents=True, exist_ok=True)
     all_rows, all_rejects = [], []
@@ -166,9 +173,7 @@ def main() -> None:
         nw = sum(r["region"] == "Northwest" for r in rows)
         nat = sum(r["region"] == "National" for r in rows)
         print(f"{pdf.stem}: national={nat} northwest={nw} rejects={len(rejects)}", file=sys.stderr)
-    df = pd.DataFrame(all_rows)
-    df["report_date"] = pd.to_datetime(df["report_date"])
-    df["variety"] = df["variety"].str.title()  # wrapped lines are appended after per-row casing
+    df = to_frame(all_rows)
     df.to_parquet(OUT, index=False)
     (ROOT / "data" / "usda_rejects.txt").write_text("\n".join(all_rejects))
     print(f"wrote {len(df)} rows to {OUT}; {len(all_rejects)} rejected lines", file=sys.stderr)
