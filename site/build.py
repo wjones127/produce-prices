@@ -41,6 +41,8 @@ class Row:
     label: str  # "low" | "normal" | "high" | "missing"
     has_season: bool
     spark: str  # inline SVG
+    y_lo: float  # lowest and highest price drawn in the sparkline
+    y_hi: float
     rank: int = 0
 
     @property
@@ -73,16 +75,29 @@ def money(x: float) -> str:
     return f"${x:,.2f}"
 
 
-def sparkline(profile: np.ndarray, grid: pd.DatetimeIndex, today: pd.Timestamp,
-              has_season: bool, band_lo: float, band_hi: float, current: float | None,
-              item: str, unit: str) -> str:
-    """Seasonal Profile across a calendar year, with this week's Expected Range and price."""
+@dataclass
+class Bands:
+    """Quantiles across the year for one item, each shape (52,)."""
+    line: np.ndarray  # median Seasonal Profile
+    line_lo: np.ndarray  # 80% interval of the Seasonal Profile
+    line_hi: np.ndarray
+    pred_lo: np.ndarray  # 80% posterior predictive range of a week's price
+    pred_hi: np.ndarray
+
+
+def sparkline(b: Bands, grid: pd.DatetimeIndex, today: pd.Timestamp, has_season: bool,
+              current: float | None, item: str, unit: str) -> tuple[str, float, float]:
+    """Seasonal Profile across a calendar year with its uncertainty and the usual range of prices.
+
+    Returns the SVG and the lowest and highest prices drawn, for the y-axis labels.
+    """
     if not has_season:
-        profile = np.full_like(profile, np.median(profile))
-    vals = [*profile, band_lo, band_hi] + ([current] if current is not None else [])
+        flat = lambda v: np.full_like(v, np.median(v))  # noqa: E731
+        b = Bands(flat(b.line), flat(b.line), flat(b.line), flat(b.pred_lo), flat(b.pred_hi))
+    vals = [*b.pred_lo, *b.pred_hi] + ([current] if current is not None else [])
     lo, hi = min(vals), max(vals)
-    span = hi - lo or 1.0
-    lo, hi = lo - 0.08 * span, hi + 0.08 * span
+    if hi - lo < 1e-9:
+        lo, hi = lo * 0.95, hi * 1.05
 
     def x_of(doy: float) -> float:
         return PAD + (W - 2 * PAD) * (doy - 1) / 365
@@ -91,34 +106,45 @@ def sparkline(profile: np.ndarray, grid: pd.DatetimeIndex, today: pd.Timestamp,
         return PAD + (H - 2 * PAD) * (1 - (v - lo) / (hi - lo))
 
     # Close the year: repeat the first point at the end so Jan connects to Dec.
-    doys = [d.day_of_year for d in grid] + [366]
-    pts = [*profile, profile[0]]
-    path = " ".join(f"{x_of(d):.1f},{y_of(v):.1f}" for d, v in zip(doys, pts))
+    xs = [x_of(d.day_of_year) for d in grid] + [x_of(366)]
+    loop = lambda v: [*v, v[0]]  # noqa: E731
+
+    def line(v) -> str:
+        return " ".join(f"{x:.1f},{y_of(y):.1f}" for x, y in zip(xs, loop(v)))
+
+    def area(lo_v, hi_v) -> str:
+        top = [f"{x:.1f},{y_of(y):.1f}" for x, y in zip(xs, loop(hi_v))]
+        bot = [f"{x:.1f},{y_of(y):.1f}" for x, y in zip(xs, loop(lo_v))]
+        return " ".join(top + bot[::-1])
+
     xn = x_of(today.day_of_year)
     months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-    # One hover target per month, showing that month's usual price.
+    # One hover target per month, showing that month's usual price and range.
     month_of = np.array([d.month for d in grid])
-    tips = "".join(
-        f'<rect x="{x_of(pd.Timestamp(2025, m, 1).day_of_year):.1f}" y="0" '
-        f'width="{(W - 2 * PAD) / 12:.1f}" height="{H}" class="hit">'
-        f"<title>{months[m - 1]}: usually {money(float(np.mean(profile[month_of == m])))} {unit}</title></rect>"
-        for m in range(1, 13)
-    )
+
+    def tip(m: int) -> str:
+        sel = month_of == m
+        usual, rlo, rhi = (money(float(np.mean(v[sel]))) for v in (b.line, b.pred_lo, b.pred_hi))
+        return (f'<rect x="{x_of(pd.Timestamp(2025, m, 1).day_of_year):.1f}" y="0" '
+                f'width="{(W - 2 * PAD) / 12:.1f}" height="{H}" class="hit">'
+                f"<title>{months[m - 1]}: usually {usual} {unit} (80% between {rlo}–{rhi})</title></rect>")
+
     cur = ""
     if current is not None:
         cur = (f'<circle cx="{xn:.1f}" cy="{y_of(current):.1f}" r="3.5" class="cur">'
                f"<title>This week: {money(current)} {unit}</title></circle>")
+    inner = f'<polygon points="{area(b.line_lo, b.line_hi)}" class="unc"/>' if has_season else ""
     desc = (f"Seasonal Profile for {item}" if has_season else f"{item} has no seasonal pattern")
-    return (
+    svg = (
         f'<svg viewBox="0 0 {W} {H}" class="spark" role="img" aria-label="{desc}">'
-        f'<polyline points="{path}" class="prof"/>'
+        f'<polygon points="{area(b.pred_lo, b.pred_hi)}" class="rng"/>'
+        f"{inner}"
+        f'<polyline points="{line(b.line)}" class="prof"/>'
         f'<line x1="{xn:.1f}" x2="{xn:.1f}" y1="0" y2="{H}" class="now"/>'
-        f"{tips}"
-        f'<rect x="{xn - 3:.1f}" y="{y_of(band_hi):.1f}" width="6" '
-        f'height="{max(y_of(band_lo) - y_of(band_hi), 1):.1f}" rx="3" class="band">'
-        f"<title>Expected this week: {money(band_lo)}–{money(band_hi)} {unit}</title></rect>"
+        f"{''.join(tip(m) for m in range(1, 13))}"
         f"{cur}</svg>"
     )
+    return svg, lo, hi
 
 
 def load_rows(summary: Path, today: pd.Timestamp) -> tuple[list[Row], pd.Timestamp]:
@@ -126,8 +152,8 @@ def load_rows(summary: Path, today: pd.Timestamp) -> tuple[list[Row], pd.Timesta
     comp = np.load(summary / "components.npz")
     items = list(comp["items"])
     grid = pd.DatetimeIndex(comp["grid"])
-    q50 = list(comp["qs"]).index(0.5)
-    profile = comp["profile"][q50]  # (52, I)
+    qi = {q: k for k, q in enumerate(np.round(comp["qs"], 2))}
+    prof, pred = comp["profile"], comp["predictive"]  # (Q, 52, I)
     report = pd.Timestamp(dash["last_report"].max())
 
     rows = []
@@ -135,12 +161,13 @@ def load_rows(summary: Path, today: pd.Timestamp) -> tuple[list[Row], pd.Timesta
         cur = None if pd.isna(r.current_price) or r.last_report != str(report.date()) else float(r.current_price)
         pct = None if cur is None else float(r.percentile)
         j = items.index(r.item)
+        bands = Bands(prof[qi[0.5], :, j], prof[qi[0.1], :, j], prof[qi[0.9], :, j],
+                      pred[qi[0.1], :, j], pred[qi[0.9], :, j])
+        svg, y_lo, y_hi = sparkline(bands, grid, report, bool(r.has_season), cur, r.item, r.unit)
         rows.append(Row(
             item=r.item, unit=r.unit, current=cur, expected=float(r.expected_price),
             band_lo=float(r.band_lo), band_hi=float(r.band_hi), percentile=pct,
-            label=label_for(pct), has_season=bool(r.has_season),
-            spark=sparkline(profile[:, j], grid, report, bool(r.has_season), float(r.band_lo),
-                            float(r.band_hi), cur, r.item, r.unit),
+            label=label_for(pct), has_season=bool(r.has_season), spark=svg, y_lo=y_lo, y_hi=y_hi,
         ))
     # Default order: cheapest for the season first; items not advertised go last.
     rows.sort(key=lambda r: (r.percentile is None, r.percentile or 0, r.item))

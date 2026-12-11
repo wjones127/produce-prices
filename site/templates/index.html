@@ -9,10 +9,11 @@
 .key { display: flex; gap: 1rem; flex-wrap: wrap; color: var(--ink-2); font-size: .8rem; margin-bottom: .5rem; }
 .key i { display: inline-block; vertical-align: middle; margin-right: .3rem; }
 .key .k-line { width: 16px; height: 2px; background: var(--line); }
-.key .k-band { width: 6px; height: 12px; border-radius: 3px; background: var(--band); opacity: .45; }
+.key .k-rng { width: 16px; height: 10px; background: var(--band); opacity: .18; }
+.key .k-unc { width: 16px; height: 10px; background: var(--band); opacity: .4; }
 .key .k-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dot); }
 ol { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; }
-li { display: grid; grid-template-columns: 1fr 10rem; gap: .2rem 1rem; align-items: center;
+li { display: grid; grid-template-columns: 1fr 13rem; gap: .2rem 1rem; align-items: center;
   padding: .65rem 0; border-top: 1px solid var(--rule); }
 li[hidden] { display: none; }
 .name { font-weight: 600; }
@@ -26,13 +27,19 @@ li[hidden] { display: none; }
 .spark { width: 10rem; height: 2.5rem; display: block; overflow: visible; }
 .spark .prof { fill: none; stroke: var(--line); stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .spark .now { stroke: var(--now); stroke-width: 1; vector-effect: non-scaling-stroke; }
-.spark .band { fill: var(--band); opacity: .45; }
+.spark .rng { fill: var(--band); opacity: .18; }
+.spark .unc { fill: var(--band); opacity: .4; }
+.plot { display: grid; grid-template-columns: 2.8rem 10rem; column-gap: .25rem; }
+.yaxis { display: flex; flex-direction: column; justify-content: space-between; text-align: right;
+  color: var(--ink-2); font-size: .7rem; line-height: 1; padding: 2px 0; font-variant-numeric: tabular-nums; }
+.plot .axis, .plot .flat { grid-column: 2; }
 .spark .cur { fill: var(--dot); stroke: var(--bg); stroke-width: 2; vector-effect: non-scaling-stroke; }
 .spark .hit { fill: transparent; }
 .axis { display: flex; justify-content: space-between; color: var(--ink-2); font-size: .7rem; padding: 0 .25rem; }
 .flat { color: var(--ink-2); font-size: .75rem; text-align: center; }
 .none { color: var(--ink-2); padding: 1rem 0; }
-@media (max-width: 30rem) { li { grid-template-columns: 1fr 8rem; } .spark { width: 8rem; } }
+@media (max-width: 30rem) { li { grid-template-columns: 1fr 10.75rem; } .spark { width: 8rem; }
+  .plot { grid-template-columns: 2.5rem 8rem; } }
 {% endblock %}
 
 {% block body %}
@@ -50,7 +57,8 @@ compared with what each item usually costs at this time of year. These are adver
 
 <div class="key" aria-hidden="true">
   <span><i class="k-line"></i>Usual price across the year</span>
-  <span><i class="k-band"></i>Expected this week</span>
+  <span><i class="k-rng"></i>8 in 10 weeks' prices</span>
+  <span><i class="k-unc"></i>Uncertainty in the usual price</span>
   <span><i class="k-dot"></i>This week's ad price</span>
 </div>
 
@@ -63,7 +71,8 @@ compared with what each item usually costs at this time of year. These are adver
     {% if r.label != "missing" %}· <span class="tag {{ r.label }}">{{ r.label_text }}</span>{% endif %}
   </div>
   <div class="range">Usually {{ r.band_lo|money }}–{{ r.band_hi|money }} now</div>
-  <div class="viz">
+  <div class="viz plot">
+    <div class="yaxis" aria-hidden="true"><span>{{ r.y_hi|money }}</span><span>{{ r.y_lo|money }}</span></div>
     {{ r.spark|safe }}
     {% if r.has_season %}<div class="axis"><span>Jan</span><span>Jul</span><span>Dec</span></div>
     {% else %}<div class="flat">No seasonal pattern</div>{% endif %}

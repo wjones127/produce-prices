@@ -33,6 +33,10 @@ Agreed 2026-12-10:
   - **Repo:** create it once v0 builds end to end locally.
 - **Label thresholds:** low below the Expected Range (Relative Price < 10), high above it (> 90), otherwise normal. To be adjusted as needed.
 - **Build order:** unit switch and refit, then dashboard data, renderer and templates, About page, Actions workflow, and finally the repo and Cloudflare.
+- **Sparkline uncertainty** (2026-12-11):
+  - nested bands: a light band for the 80% posterior predictive range of a week's price, assuming a typical number of stores advertise; a darker band for the 80% interval of the Seasonal Profile; the median line on top;
+  - minimum and maximum price labels on the left;
+  - flatter lines accepted, since that is the data.
 - **Glossary:** Typical Price and the all-history median are replaced by Expected Price, Expected Range and percentile Relative Price.
 
 ## Status
@@ -50,6 +54,9 @@ Design agreed 2026-12-10 apart from the open questions below.
 - **Estimating shelf prices from ads** (2026-12-10): the ad-to-shelf ratio is known for only four items.
 
 ## Open questions
+
+- Optimization pass on page size, deferred 2026-12-11. The nested-band polygons took the page from 16 KB to 44 KB gzipped; rounding to whole pixels or plotting every other week would roughly halve that.
+- Precision rule for showing a season, deferred 2026-12-11. Leeks' season interval runs from ±5% to ±76%.
 
 - Thumbnails per item (later, for fun).
 - A box to type in a price you saw and get its percentile (later).

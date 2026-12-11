@@ -48,7 +48,14 @@ cite { font-style: normal; }
   <li>A price below the range is marked low for the season, and a price above it high.</li>
   <li>The list is sorted by where this week's price falls within the range of usual prices, cheapest first.</li>
 </ul>
-<p>The line in each row is the item's usual price across the calendar year at today's price level. The gray mark shows today's date.</p>
+<p>The chart in each row runs from January to December, at today's general price level:</p>
+<ul>
+  <li><strong>The line</strong> is the item's usual price for each week of the year.</li>
+  <li><strong>The darker band</strong> around the line shows how sure the model is about that usual price. It widens in months when the item is rarely advertised.</li>
+  <li><strong>The lighter band</strong> is where 8 in 10 weeks' ad prices are expected to fall in that week of the year, sales included. It is usually much wider than the seasonal swing: for most produce, week-to-week sales move the price more than the season does.</li>
+  <li><strong>The gray line</strong> marks today's date, and <strong>the orange dot</strong> is this week's ad price.</li>
+  <li>The two numbers at the left are the lowest and highest prices drawn.</li>
+</ul>
 <p>The model is a Bayesian hierarchical model fitted in Stan. The trends are Gaussian processes, the season is a sum of yearly sine waves with shrinkage toward zero, and the noise is Student-t. The code and the model's checks are open source.</p>
 
 <h2>Limitations</h2>

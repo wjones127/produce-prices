@@ -59,6 +59,11 @@ def main(tag="full"):
     half_range = 100 * (np.exp((prof.max(axis=1) - prof.min(axis=1)) / 2) - 1)  # (S, I) in %
     level_now = draws["a"] + comp["g"][:, [T - 1]] + comp["D"][:, T - 1, :]  # (S, I)
     profile_price = np.exp(level_now[:, None, :] + prof)  # trend-adjusted Seasonal Profile
+    # Posterior predictive price for each week of the year at today's level, in a week with the
+    # item's typical ad count (log ads at its mean, so the ads effect on the noise scale is 1).
+    rng = np.random.default_rng(20261211)
+    t_draw = rng.standard_t(np.broadcast_to(nu[:, None, :], profile_price.shape))
+    predictive_price = profile_price * np.exp(sig[:, None, :] * t_draw)
     season = pd.DataFrame({
         "item": items,
         "half_range_med": np.median(half_range, axis=0),
@@ -128,6 +133,7 @@ def main(tag="full"):
         a=np.quantile(draws["a"], QS, axis=0),
         grid=grid.values.astype("datetime64[D]").astype(str),
         profile=np.quantile(profile_price, QS, axis=0),
+        predictive=np.quantile(predictive_price, QS, axis=0),
         season_rel=np.quantile(100 * (np.exp(prof) - 1), QS, axis=0),
         qs=np.array(QS),
     )
