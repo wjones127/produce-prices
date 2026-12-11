@@ -52,6 +52,7 @@ jobs:
       - name: Fetch new USDA reports
         id: usda
         run: |
+          mkdir -p data
           cp datastore/usda_observations.parquet data/usda_observations.parquet
           uv run python src/update_usda.py
           cp data/usda_observations.parquet datastore/usda_observations.parquet
