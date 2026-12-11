@@ -43,7 +43,8 @@ class Row:
     spark: str  # inline SVG
     y_lo: float  # lowest and highest price drawn in the sparkline
     y_hi: float
-    rank: int = 0
+    rank: int = 0  # position in the default "cheapest for the season" order
+    az: int = 0  # position in A–Z order, so search.js can re-sort without comparing names
 
     @property
     def name(self) -> str:
@@ -85,6 +86,52 @@ class Bands:
     pred_hi: np.ndarray
 
 
+def tenths(v: float) -> int:
+    """v on the sparkline's 0.1-unit grid, rounded exactly as "%.1f" rounds it, in integer tenths."""
+    return round(float(f"{v:.1f}") * 10)
+
+
+def num(t: int) -> str:
+    """Integer tenths as the shortest SVG number: 25 -> "2.5", 30 -> "3", -5 -> "-.5"."""
+    i, f = divmod(abs(t), 10)
+    s = (str(i) if i else "") + (f".{f}" if f else "")
+    return ("-" if t < 0 else "") + (s or "0")
+
+
+def path_d(pts: list[tuple[int, int]]) -> str:
+    """SVG path data through pts (in tenths) using relative moves.
+
+    Draws the same shape as a polyline through the same rounded points, in about half the bytes:
+    each step is a small relative offset, and runs along one horizontal line (flat profiles) merge
+    into a single "h". Zero-length steps are dropped.
+    """
+    cmds: list[tuple[str, list[int]]] = []
+    for (xa, ya), (xb, yb) in zip(pts, pts[1:]):
+        dx, dy = xb - xa, yb - ya
+        if dx == dy == 0:
+            continue
+        if dy == 0 and cmds and cmds[-1][0] == "h" and (cmds[-1][1][0] > 0) == (dx > 0):
+            cmds[-1][1][0] += dx
+        elif dy == 0:
+            cmds.append(("h", [dx]))
+        elif dx == 0:
+            cmds.append(("v", [dy]))
+        else:
+            cmds.append(("l", [dx, dy]))
+    out = f"M{num(pts[0][0])} {num(pts[0][1])}"
+    prev = "M"
+    for c, ns in cmds:
+        if c != prev:
+            out += c
+        for n in ns:
+            s = num(n)
+            if out[-1] not in "MhvlZz" and not s.startswith("-"):
+                out += " "
+            out += s
+        prev = c
+    return out
+
+
 def sparkline(b: Bands, grid: pd.DatetimeIndex, today: pd.Timestamp, has_season: bool,
               current: float | None, item: str, unit: str) -> tuple[str, float, float]:
     """Seasonal Profile across a calendar year with its uncertainty and the usual range of prices.
@@ -109,13 +156,14 @@ def sparkline(b: Bands, grid: pd.DatetimeIndex, today: pd.Timestamp, has_season:
     xs = [x_of(d.day_of_year) for d in grid] + [x_of(366)]
     loop = lambda v: [*v, v[0]]  # noqa: E731
 
+    def pts(v) -> list[tuple[int, int]]:
+        return [(tenths(x), tenths(y_of(y))) for x, y in zip(xs, loop(v))]
+
     def line(v) -> str:
-        return " ".join(f"{x:.1f},{y_of(y):.1f}" for x, y in zip(xs, loop(v)))
+        return path_d(pts(v))
 
     def area(lo_v, hi_v) -> str:
-        top = [f"{x:.1f},{y_of(y):.1f}" for x, y in zip(xs, loop(hi_v))]
-        bot = [f"{x:.1f},{y_of(y):.1f}" for x, y in zip(xs, loop(lo_v))]
-        return " ".join(top + bot[::-1])
+        return path_d(pts(hi_v) + pts(lo_v)[::-1]) + "z"
 
     xn = x_of(today.day_of_year)
     months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
@@ -125,23 +173,23 @@ def sparkline(b: Bands, grid: pd.DatetimeIndex, today: pd.Timestamp, has_season:
     def tip(m: int) -> str:
         sel = month_of == m
         usual, rlo, rhi = (money(float(np.mean(v[sel]))) for v in (b.line, b.pred_lo, b.pred_hi))
-        return (f'<rect x="{x_of(pd.Timestamp(2025, m, 1).day_of_year):.1f}" y="0" '
-                f'width="{(W - 2 * PAD) / 12:.1f}" height="{H}" class="hit">'
+        return (f'<rect x="{num(tenths(x_of(pd.Timestamp(2025, m, 1).day_of_year)))}" '
+                f'width="{(W - 2 * PAD) / 12:.1f}" height="{H}">'
                 f"<title>{months[m - 1]}: usually {usual} {unit} (80% between {rlo}–{rhi})</title></rect>")
 
     cur = ""
     if current is not None:
-        cur = (f'<circle cx="{xn:.1f}" cy="{y_of(current):.1f}" r="3.5" class="cur">'
+        cur = (f'<circle cx="{num(tenths(xn))}" cy="{num(tenths(y_of(current)))}" r="3.5" class="cur">'
                f"<title>This week: {money(current)} {unit}</title></circle>")
-    inner = f'<polygon points="{area(b.line_lo, b.line_hi)}" class="unc"/>' if has_season else ""
+    inner = f'<path d="{area(b.line_lo, b.line_hi)}" class="unc"/>' if has_season else ""
     desc = (f"Seasonal Profile for {item}" if has_season else f"{item} has no seasonal pattern")
     svg = (
         f'<svg viewBox="0 0 {W} {H}" class="spark" role="img" aria-label="{desc}">'
-        f'<polygon points="{area(b.pred_lo, b.pred_hi)}" class="rng"/>'
+        f'<path d="{area(b.pred_lo, b.pred_hi)}" class="rng"/>'
         f"{inner}"
-        f'<polyline points="{line(b.line)}" class="prof"/>'
-        f'<line x1="{xn:.1f}" x2="{xn:.1f}" y1="0" y2="{H}" class="now"/>'
-        f"{''.join(tip(m) for m in range(1, 13))}"
+        f'<path d="{line(b.line)}" class="prof"/>'
+        f'<line x1="{num(tenths(xn))}" x2="{num(tenths(xn))}" y2="{H}" class="now"/>'
+        f'<g class="hit">{"".join(tip(m) for m in range(1, 13))}</g>'
         f"{cur}</svg>"
     )
     return svg, lo, hi
@@ -173,6 +221,8 @@ def load_rows(summary: Path, today: pd.Timestamp) -> tuple[list[Row], pd.Timesta
     rows.sort(key=lambda r: (r.percentile is None, r.percentile or 0, r.item))
     for k, r in enumerate(rows):
         r.rank = k
+    for k, r in enumerate(sorted(rows, key=lambda r: f"{r.item} {r.unit}".casefold())):
+        r.az = k
     return rows, report
 
 

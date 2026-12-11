@@ -29,6 +29,9 @@ h1 { font-size: 1.4rem; margin: .5rem 0 .25rem; }
 footer { color: var(--ink-2); font-size: .85rem; margin: 2rem 0 1rem; }
 {% block style %}{% endblock %}
 </style>
+{# Deferred scripts go in <head> so the request starts with the first bytes of HTML,
+    not after the whole list has downloaded; they still run only after parsing. #}
+{% block script %}{% endblock %}
 </head>
 <body>
 <main>
@@ -39,6 +42,5 @@ footer { color: var(--ink-2); font-size: .85rem; margin: 2rem 0 1rem; }
   Built {{ built.isoformat() }}. <a href="about.html">About the data and method</a>.
 </footer>
 </main>
-{% block script %}{% endblock %}
 </body>
 </html>

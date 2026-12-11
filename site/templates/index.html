@@ -1,7 +1,6 @@
 {% extends "base.html" %}
 {% block style %}
 .controls { display: flex; gap: .75rem; align-items: center; margin: .5rem 0 .75rem; flex-wrap: wrap; }
-.controls[hidden] { display: none; }
 .controls input { flex: 1 1 12rem; font: inherit; padding: .45rem .6rem; border: 1px solid var(--rule);
   border-radius: 6px; background: var(--bg); color: var(--ink); }
 .controls button { font: inherit; font-size: .9rem; padding: .4rem .7rem; border: 1px solid var(--rule);
@@ -16,6 +15,9 @@ ol { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: col
 li { display: grid; grid-template-columns: 1fr 13rem; gap: .2rem 1rem; align-items: center;
   padding: .65rem 0; border-top: 1px solid var(--rule); }
 li[hidden] { display: none; }
+/* Skip style, layout and paint for rows off screen. 4.6rem is a desktop row's content height
+   (6rem on narrow screens, below); "auto" remembers each row's real height once rendered. */
+#items > li { content-visibility: auto; contain-intrinsic-block-size: auto 4.6rem; }
 .name { font-weight: 600; }
 .unit { color: var(--ink-2); font-weight: 400; }
 .price { font-variant-numeric: tabular-nums; }
@@ -34,11 +36,12 @@ li[hidden] { display: none; }
   color: var(--ink-2); font-size: .7rem; line-height: 1; padding: 2px 0; font-variant-numeric: tabular-nums; }
 .plot .axis, .plot .flat { grid-column: 2; }
 .spark .cur { fill: var(--dot); stroke: var(--bg); stroke-width: 2; vector-effect: non-scaling-stroke; }
-.spark .hit { fill: transparent; }
+.spark .hit { fill: transparent; } /* a <g>; its rects inherit the fill */
 .axis { display: flex; justify-content: space-between; color: var(--ink-2); font-size: .7rem; padding: 0 .25rem; }
 .flat { color: var(--ink-2); font-size: .75rem; text-align: center; }
 .none { color: var(--ink-2); padding: 1rem 0; }
 @media (max-width: 30rem) { li { grid-template-columns: 1fr 10.75rem; } .spark { width: 8rem; }
+  #items > li { contain-intrinsic-block-size: auto 6rem; } /* most narrow rows wrap to two lines */
   .plot { grid-template-columns: 2.5rem 8rem; } }
 {% endblock %}
 
@@ -50,7 +53,7 @@ compared with what each item usually costs at this time of year. These are adver
 <p class="stale">The newest USDA report is {{ age_days }} days old. USDA may have skipped a week; prices below may be out of date.</p>
 {% endif %}
 
-<div class="controls" id="controls" hidden>
+<div class="controls" id="controls">
   <input type="search" id="q" placeholder="Search produce…" aria-label="Search produce" autocomplete="off">
   <button type="button" id="sort" aria-pressed="false">Sort A–Z</button>
 </div>
@@ -64,7 +67,7 @@ compared with what each item usually costs at this time of year. These are adver
 
 <ol id="items">
 {% for r in rows %}
-<li data-name="{{ r.item|lower }} {{ r.unit|lower }}" data-rank="{{ r.rank }}">
+<li data-name="{{ r.item|lower }} {{ r.unit|lower }}" data-rank="{{ r.rank }}" data-az="{{ r.az }}">
   <div><span class="name">{{ r.name }}</span> <span class="unit">{{ r.unit }}</span></div>
   <div class="price">
     {% if r.current is not none %}<strong>{{ r.current|money }}</strong> this week{% else %}No ads this week{% endif %}
@@ -83,4 +86,6 @@ compared with what each item usually costs at this time of year. These are adver
 <p class="none" id="none" hidden>No produce matches.</p>
 {% endblock %}
 
-{% block script %}<script src="search.js" defer></script>{% endblock %}
+{% block script %}<script src="search.js" defer></script>
+{# Controls render from first paint (no layout shift when search.js arrives); without JS they would do nothing, so hide them. #}
+<noscript><style>#controls { display: none; }</style></noscript>{% endblock %}
