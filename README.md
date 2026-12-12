@@ -2,7 +2,7 @@
 
 **[produce.datawill.io](https://produce.datawill.io)**
 
-A weekly-updated page that shows, for about 50 kinds of fresh produce, whether this week's grocery-ad price is low, normal or high for the time of year, and how the price usually moves across the year. Behind it is a Bayesian model of eight years of USDA retail ad prices, refitted every week in GitHub Actions.
+A weekly-updated page that shows, for about 50 kinds of fresh produce, whether this week's grocery-ad price is low, normal or high for the time of year, and how the price usually moves across the year. It's backed by a Bayesian model of eight years of USDA retail ad prices, updated weekly.
 
 ## Reading a row
 
