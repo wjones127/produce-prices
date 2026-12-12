@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 420" width="1100" height="420" font-family="-apple-system,BlinkMacSystemFont,&quot;Segoe UI&quot;,Roboto,Helvetica,Arial,sans-serif" font-size="15">
+<style>
+.lead{stroke:#5c5c58;stroke-width:1} .tgt{fill:#1d1d1b}
+.c{fill:#1d1d1b} .c2{fill:#5c5c58} b{font-weight:600}
+</style>
+<rect width="1100" height="420" rx="12" fill="#ffffff"/>
+<text x="24" y="40" font-size="20" font-weight="600" fill="#1d1d1b">Cherries <tspan font-weight="400" fill="#5c5c58">per lb</tspan></text>
+<text x="24" y="68" fill="#1d1d1b"><tspan font-weight="700">$6.05</tspan> this week · <tspan fill="#5c5c58">Normal for the season</tspan></text>
+<text x="24" y="94" fill="#5c5c58" font-size="14">Usually $5.58–$8.19 now</text>
+<line x1="356" y1="63" x2="480" y2="63" class="lead"/><text x="490" y="68" class="c">Low, normal or high: where this week’s price falls against the range below</text>
+<line x1="200" y1="89" x2="480" y2="89" class="lead"/><text x="490" y="94" class="c">Expected range: where 8 in 10 weeks’ prices fall at this time of year</text>
+<g transform="translate(220 150) scale(4)">
+<path d="M4 11.6l2.9 1.4 2.9 1.3 2.9 .6 3-.1 2.9-.3 2.9-.4 2.9-.6 2.9-.5 2.9 .4 3 .2 2.9 .5 2.9 .7h5.8l2.9 .3 2.9-.6 3-.8 2.9-.6 2.9 .2 2.9 .5 2.9 1.6 2.9 2.2 2.9 2.2 3 2.5 2.9 2.3 2.9 1.7 2.9 .8 2.9-.3 2.9-1.2 3-2 2.9-2.7 2.9-3.1 2.9-3.3 2.9-3 2.9-2 2.9-1.3 3 .3h2.9l2.9 .6 2.9 .3 2.9-.1 3.3-.2 3-1 2.9-1.2 2.9-.9 2.9-1.1 2.9-.9 2.9 .4 3 1.2 2.9 2 2.9 1.8 2.9 2.2v14l-2.9-1.5-2.9-1.6-2.9-.9-3-.6-2.9-.2-2.9 .8-2.9 1.3-2.9 1.3-2.9 1.5-3 .8-3.3 .7h-2.9l-2.9-.7-2.9-1.2-2.9-.7-3-.1-2.9 .2-2.9 1.2-2.9 2-2.9 2-2.9 2.1-2.9 2-3 1.2-2.9 .7-2.9 .1-2.9-.6-2.9-1-2.9-1.3-3-2-2.9-1.2-2.9-1.7-2.9-1-2.9-.3-2.9 .3-2.9 .5-3 .7-2.9 .4-2.9 .3-2.9-.1-2.9-.3-2.9-.3-2.9-.8-3-.5-2.9-.3-2.9 .4-2.9 .2-2.9 .3-2.9 .1h-3l-2.9-.2-2.9-.8-2.9-1.2z" fill="#257de0" fill-opacity=".18"/>
+<path d="M4 17.5l2.9 1.5 2.9 .9 2.9 .5 3 .1 2.9-.3 2.9-.5 2.9-.5 2.9-.3 2.9-.3 3 .1 2.9 .3 2.9 .3 2.9 .3 2.9 .1 2.9-.1 2.9-.2 3-.3 2.9-.2 2.9 .1 2.9 .6 2.9 1.2 2.9 1.8 2.9 2.2 3 2.2 2.9 1.9 2.9 1.3 2.9 .6 2.9-.2 2.9-.9 3-1.7 2.9-2.4 2.9-2.7 2.9-2.9 2.9-2.6 2.9-2 2.9-1.4 3-.5h2.9l2.9 .3 2.9 .2h2.9l3.3-.3 3-.7 2.9-.8 2.9-.7 2.9-.6h2.9l2.9 .4 3 1 2.9 1.6 2.9 1.8 2.9 1.8v3.3l-2.9-1.7-2.9-1.6-2.9-1.4-3-.6-2.9 .2-2.9 1.1-2.9 1.8-2.9 2-2.9 1.7-3 1.3-3.3 .6-2.9-.2-2.9-.9-2.9-1.1-2.9-1.1-3-.6-2.9 .1-2.9 1.2-2.9 1.9-2.9 2.4-2.9 2.4-2.9 2.1-3 1.6-2.9 .8-2.9 .2-2.9-.6-2.9-1.2-2.9-1.8-3-1.9-2.9-2-2.9-1.7-2.9-1.1-2.9-.3-2.9 .3-2.9 .8-3 1-2.9 .8-2.9 .5-2.9-.1-2.9-.4-2.9-.7-2.9-.8-3-.7-2.9-.3-2.9-.1-2.9 .3-2.9 .3-2.9 .3-3-.1-2.9-.5-2.9-.9-2.9-1.3z" fill="#257de0" fill-opacity=".4"/>
+<path d="M4 19.3l2.9 1.4 2.9 .9 2.9 .5h3l2.9-.3 2.9-.4 2.9-.3 2.9-.2 2.9 .1 3 .4 2.9 .5 2.9 .6 2.9 .3h2.9l2.9-.2 2.9-.6 3-.6 2.9-.5 2.9-.2 2.9 .5 2.9 1.2 2.9 1.7 2.9 2.1 3 2.1 2.9 1.8 2.9 1.2 2.9 .6 2.9-.1 2.9-.9 3-1.6 2.9-2.3 2.9-2.6 2.9-2.6 2.9-2.3 2.9-1.5 2.9-.8 3 .1 2.9 .6 2.9 .7 2.9 .6 2.9 .1 3.3-.4 3-1 2.9-1.2 2.9-1.4 2.9-1.2 2.9-.6 2.9 .1 3 .8 2.9 1.4 2.9 1.7 2.9 1.8" fill="none" stroke="#257de0" stroke-width=".7" stroke-linejoin="round"/>
+<line x1="144.3" x2="144.3" y2="40" stroke="#b8b8b2" stroke-width=".3"/>
+<circle cx="144.3" cy="17.8" r="2.6" fill="#f47230" stroke="#ffffff" stroke-width=".6"/>
+</g>
+<g font-size="13" fill="#5c5c58" font-variant-numeric="tabular-nums">
+<text x="212" y="160" text-anchor="end">$8.30</text>
+<text x="212" y="310" text-anchor="end">$3.09</text>
+<text x="236" y="332">Jan</text><text x="540" y="332" text-anchor="middle">Jul</text><text x="844" y="332" text-anchor="end">Dec</text>
+</g>
+<text x="212" y="210" text-anchor="end" font-size="13" fill="#5c5c58"><tspan x="212">Highest and</tspan><tspan x="212" dy="16">lowest prices</tspan><tspan x="212" dy="16">drawn</tspan></text>
+<line x1="329.2" y1="128" x2="329.2" y2="214" class="lead"/><circle cx="329.2" cy="214" r="2.5" class="tgt"/><text x="323.2" y="124" class="c"><tspan font-weight="600">Light band:</tspan> 8 in 10 weeks’ ad prices, sales included</text>
+<line x1="422.4" y1="362" x2="422.4" y2="232.8" class="lead"/><circle cx="422.4" cy="232.8" r="2.5" class="tgt"/><text x="190" y="380" class="c"><tspan font-weight="600">Dark band:</tspan> uncertainty in the usual price</text>
+<line x1="562.4" y1="388" x2="562.4" y2="277.2" class="lead"/><circle cx="562.4" cy="277.2" r="2.5" class="tgt"/><text x="556" y="406" class="c"><tspan font-weight="600">Line:</tspan> usual price for each week of the year</text>
+<line x1="797.2" y1="158" x2="880" y2="158" class="lead"/><text x="888" y="163" class="c"><tspan font-weight="600">Gray line:</tspan> today</text>
+<line x1="809.2" y1="221.2" x2="880" y2="221.2" class="lead"/><text x="888" y="226.2" class="c"><tspan font-weight="600">Dot:</tspan> this week’s ad price</text>
+</svg>
