@@ -104,14 +104,6 @@ jobs:
           name: site
           path: _site
 
-      - name: Deploy to Cloudflare Pages
-        if: steps.go.outputs.run == 'true' && env.CLOUDFLARE_API_TOKEN != ''
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy _site --project-name=produce-prices --branch=main
-
       - name: Save data and model state
         if: steps.go.outputs.run == 'true'
         working-directory: datastore
@@ -122,13 +114,23 @@ jobs:
           git diff --cached --quiet || git commit -m "Data and model state for the ${{ steps.usda.outputs.latest }} report"
           git push origin HEAD:data
 
+      # Runs after the data is saved, so a Cloudflare problem can't lose a week's data.
+      - name: Deploy to Cloudflare Workers
+        if: steps.go.outputs.run == 'true' && env.CLOUDFLARE_API_TOKEN != ''
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: "4.173.1"
+          command: deploy # reads wrangler.jsonc
+
       - name: Report failure
         if: failure()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           title="Weekly update failed"
-          body="Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}. The site and the data branch were left as they were."
+          body="Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}. Steps after the failing one were skipped; the job log shows whether the data branch was updated."
           if gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number' | grep -q .; then
             gh issue comment "$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number')" --body "$body"
           else

@@ -29,7 +29,7 @@ Agreed 2026-12-10:
   - **No new report:** do nothing.
   - **Fit checks:** if the warm-start fit fails them, run a full refit started from last week's draws, not a cold start, since cold starts got stuck. If that fails too, keep the old site and open an issue.
   - **Scheduled refit:** a full refit every 6 weeks.
-  - **Deploy:** upload to Cloudflare Pages from Actions with `wrangler`.
+  - **Deploy:** an assets-only Cloudflare Worker at `produce.datawill.io`, deployed from Actions with `wrangler deploy`. Pages was rejected; see https://github.com/wjones127/produce-prices/issues/4.
   - **Repo:** create it once v0 builds end to end locally.
 - **Label thresholds:** low below the Expected Range (Relative Price < 10), high above it (> 90), otherwise normal. To be adjusted as needed.
 - **Build order:** unit switch and refit, then dashboard data, renderer and templates, About page, Actions workflow, and finally the repo and Cloudflare.

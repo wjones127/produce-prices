@@ -1,0 +1,12 @@
+// Cloudflare Workers config for the dashboard: an assets-only Worker serving the built site.
+// CI runs `wrangler deploy` after `site/build.py` writes _site/.
+{
+  "name": "produce-prices",
+  "compatibility_date": "2026-12-12",
+  "assets": { "directory": "./_site" },
+  // Cloudflare creates the DNS record and certificate for this hostname on deploy.
+  // Workers custom domains need datawill.io's DNS on Cloudflare (Pages could CNAME from outside).
+  "routes": [{ "pattern": "produce.datawill.io", "custom_domain": true }],
+  // Serve only at the custom domain. Explicit, so a later config change can't re-enable it.
+  "workers_dev": false
+}
