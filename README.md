@@ -65,8 +65,9 @@ The design decisions and what was rejected along the way are recorded in [`ticke
 
 1. [`src/update_usda.py`](src/update_usda.py) fetches any new report and appends it to the observations table, which lives on the `data` branch.
 2. [`model/weekly.py`](model/weekly.py) warm-starts the sampler from last week's draws, step size and metric: 4 × 250 draws with no adaptation, about 90 seconds. In testing, this matched a full refit within Monte Carlo noise. A full refit runs instead every six weeks, or when the warm fit diverges or fails its R-hat check.
-3. [`site/build.py`](site/build.py) renders a static page with Jinja and inline SVG sparklines, with no JavaScript framework, and deploys it to Cloudflare Pages.
-4. The new data and model state are committed back to the `data` branch. If any step fails, the workflow opens an issue and leaves the live site as it was.
+3. [`site/build.py`](site/build.py) renders a static page with Jinja and inline SVG sparklines, with no JavaScript framework.
+4. The new data and model state are committed back to the `data` branch.
+5. The page is deployed as an assets-only Cloudflare Worker ([`wrangler.jsonc`](wrangler.jsonc)). If any step fails, the workflow opens an issue and leaves the live site as it was.
 
 ## License
 
